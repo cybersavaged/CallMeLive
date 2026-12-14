@@ -38,6 +38,17 @@ jobs:
       - name: Build debug and release APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
 
+      - name: Fetch hermetic Robolectric jars
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if ./gradlew --no-daemon :app:copyRobolectricDeps; then
+              exit 0
+            fi
+            echo "::warning::Robolectric jar fetch attempt $attempt failed (Maven Central can rate-limit); retrying"
+            sleep 90
+          done
+          exit 1
+
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
