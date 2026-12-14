@@ -34,6 +34,16 @@ Robolectric android-all jars are resolved by Gradle and served from a local
 directory (`robolectric.dependency.dir`), so unit tests are hermetic — see
 `docs/DECISIONS/0006-ci-hermetic-robolectric.md`.
 
+### Latest automated result
+
+[Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
+(head `b3e3a57`): **66 tests, 0 failures, 0 skipped** across 17 suites, plus
+successful `:app:assembleDebug`, `:app:assembleRelease`, and `:app:lintDebug`.
+Per-suite counts are in the `unit-test-results` artifact of that run. Note that
+Robolectric resolves the app targetSdk (35) android-all jar while loading the
+app package even though the sandbox runs on SDK 34, so both SDK 34 and 35 jars
+are vendored.
+
 ## Camera lifecycle tests
 
 True camera lifecycle behavior requires a camera HAL; CameraX's `ProcessCameraProvider`

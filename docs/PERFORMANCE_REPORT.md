@@ -9,12 +9,23 @@ Where measurement was impossible, that is stated explicitly.
 
 ### CI-verified automated results (GitHub Actions, ubuntu-latest, JDK 17)
 
-| Check | Status |
+All four checks pass on the delivery branch. Reference run:
+[Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
+(head `b3e3a57`, 2026-12-14):
+
+| Check | Result |
 |---|---|
-| `:app:assembleDebug` | see latest CI run on the delivery branch |
-| `:app:assembleRelease` | see latest CI run |
-| `:app:testDebugUnitTest` | see latest CI run (test list in `docs/TEST_PLAN.md`) |
-| `:app:lintDebug` | see latest CI run |
+| `:app:assembleDebug` | SUCCESS |
+| `:app:assembleRelease` | SUCCESS (minify + resource shrink) |
+| `:app:testDebugUnitTest` | SUCCESS — 66 tests, 0 failures, 0 skipped |
+| `:app:lintDebug` | SUCCESS |
+
+The unit-test breakdown per suite is in `docs/TEST_PLAN.md`.
+
+Earlier runs on the branch also exposed and fixed two transient runner-side
+failures (a Maven Central 429 during dependency resolution and an initial
+non-hermetic Robolectric setup); the reference run above is fully hermetic:
+no network access is required after dependency resolution.
 
 CI is the only build/test execution environment available for this delivery:
 the working sandbox has no JDK, no Android SDK, and no shell network access, so
