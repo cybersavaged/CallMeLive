@@ -177,6 +177,8 @@ class CameraEngine(
         private var argb: IntArray = IntArray(0)
         private val sourceArrays = arrayOfNulls<ByteArray>(3)
         private val compactArrays = arrayOfNulls<ByteArray>(3)
+
+        override fun analyze(image: ImageProxy) {
             try {
                 if (!frameGate.shouldProcess()) {
                     performanceMonitor.onFrameDropped()
