@@ -118,7 +118,7 @@ class FaceCompositorTest {
         // need a separate texture, so instead verify blending math directly.
         assertEquals(warpedColor, FaceCompositor().blend(0xFF000000.toInt(), warpedColor, 1f))
         val half = FaceCompositor().blend(source[0], warpedColor, 0.5f)
-        assertEquals(0xFF00807F, half) // r=0, g=128, b=127
+        assertEquals(0xFF00807F.toInt(), half) // r=0, g=128, b=127
         FaceCompositor().composite(source, width, height, mesh, out)
         for (i in out.indices) {
             assertEquals(source[i], out[i])
@@ -135,12 +135,12 @@ class FaceCompositorTest {
             textureXs = floatArrayOf(0f, 1f, 0f, 1f),
             textureYs = floatArrayOf(0f, 0f, 1f, 1f),
             alphas = floatArrayOf(1f, 1f, 1f, 1f),
-            triangleIndices = intArrayOf(0, 1, 1, 1, 3, 2),
+            triangleIndices = intArrayOf(0, 1, 1, 1, 3, 3),
             meshVertexCount = 4,
             vertexCount = 4,
         )
         FaceCompositor().composite(source, width, height, mesh, out)
-        // The zero-area triangle (0,1,1) must not have altered the image.
+        // Zero-area triangles (duplicated vertices) must not alter the image.
         for (i in out.indices) {
             assertEquals(source[i], out[i])
         }

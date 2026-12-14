@@ -61,14 +61,28 @@ class FaceMeshTopology private constructor(
         /** Loads and validates the vendored topology asset. */
         fun fromAssets(assets: AssetManager, path: String = ASSET_PATH): FaceMeshTopology {
             DataInputStream(assets.open(path).buffered()).use { stream ->
-                val count = stream.readInt()
+                val count = stream.readIntLe()
                 require(count > 0) { "empty topology asset" }
                 val triangles = IntArray(count * 3)
                 for (i in triangles.indices) {
-                    triangles[i] = stream.readInt()
+                    triangles[i] = stream.readIntLe()
                 }
                 return fromTriangles(triangles)
             }
+        }
+
+        /**
+         * Reads one little-endian int32; the asset format is little-endian
+         * (see the class provenance note) while [DataInputStream.readInt] is
+         * big-endian by specification.
+         */
+        private fun DataInputStream.readIntLe(): Int {
+            val b0 = read()
+            val b1 = read()
+            val b2 = read()
+            val b3 = read()
+            require(b0 >= 0 && b1 >= 0 && b2 >= 0 && b3 >= 0) { "truncated topology asset" }
+            return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
         }
 
         /**
