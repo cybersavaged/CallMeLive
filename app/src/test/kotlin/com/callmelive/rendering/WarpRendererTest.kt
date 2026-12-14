@@ -7,7 +7,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -78,12 +77,12 @@ class WarpRendererTest {
         val renderer = GpuWarpRenderer(surfaceView) { active -> events.add(active) }
         renderer.setActive(true)
         renderer.setActive(true)
-        Shadows.shadowOf(ShadowLooper.getMainLooper()).idle()
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         renderer.setActive(false)
-        Shadows.shadowOf(ShadowLooper.getMainLooper()).idle()
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         renderer.release()
         renderer.setActive(true)
-        Shadows.shadowOf(ShadowLooper.getMainLooper()).idle()
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(listOf(true, false), events)
     }
 }
