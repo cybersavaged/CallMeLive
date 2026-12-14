@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CallMeLive</string>
-    <string name="ai_status">AI transformation: not enabled (BUILD 001)</string>
+    <string name="ai_status">Perception: on-device face tracking (BUILD 002)</string>
+    <string name="perception_active">Perception: on-device face tracking active · transformation disabled</string>
+    <string name="perception_unavailable">Perception: unavailable · no face data is processed</string>
     <string name="camera_active">● CAMERA ACTIVE</string>
     <string name="status_idle">Camera stopped</string>
     <string name="status_starting">Starting camera…</string>
