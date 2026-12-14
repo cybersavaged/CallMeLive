@@ -51,6 +51,15 @@ android {
     }
 }
 
+// Robolectric normally downloads its android-all jars from Maven Central at test
+// execution time, which makes CI tests depend on network reliability (this caused
+// a real CI failure). Resolving the exact artifact here and pointing Robolectric
+// at the copied directory makes unit tests hermetic.
+val robolectricDeps by configurations.creating {
+    isCanBeConsumed = false
+    isVisible = false
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -64,8 +73,25 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
+    implementation(libs.tensorflow.lite)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.test.junit)
+
+    // Robolectric 4.14.1 SDK 34 pre-instrumented android-all jar.
+    robolectricDeps("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+}
+
+tasks.withType<Test>().configureEach {
+    doFirst {
+        val robolectricDir = layout.buildDirectory.dir("robolectric-deps").get().asFile
+        robolectricDir.mkdirs()
+        copy {
+            from(robolectricDeps)
+            into(robolectricDir)
+        }
+        systemProperty("robolectric.dependency.dir", robolectricDir.absolutePath)
+    }
 }
