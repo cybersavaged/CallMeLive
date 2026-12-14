@@ -2,54 +2,76 @@
 
 ## Test layers
 
-| Layer | Tooling | What it covers | Status (BUILD 001) |
+| Layer | Tooling | What it covers | Status (BUILD 002) |
 |---|---|---|---|
-| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, pipeline ordering, frame metadata | Automated in CI |
-| Robolectric tests | Robolectric 4.14 (SDK 34) | Application initialization, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states | Automated in CI |
+| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion | Automated in CI |
+| Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states | Automated in CI |
 | Lint | Android Gradle Plugin lint | Android correctness/security checks | Automated in CI |
-| Physical device | Manual + adb | Live preview, switching, orientation, lifecycle, leak behavior | **Not performed in BUILD 001 delivery** (no device attached to CI or this build environment) |
+| Physical device | Manual + adb | Live preview, perception accuracy/latency, tracking stability, lifecycle, thermal/battery | **Not performed for BUILD 002 delivery** (no device attached to CI or the build environment) |
 
 ## Automated tests in the repo
 
 - `FpsMeterTest` — fps computation, window trimming, reset
 - `PerformanceMonitorTest` — frame counts, processing aggregation, init time, drops
+- `PerceptionMonitorTest` — perception stage latency percentiles, confidence, face loss/recovery events, adaptive frame gate
+- `LatencyHistogramTest` — median/p95 math, ring-buffer behavior
 - `FramePipelineTest` — stage ordering, metadata preservation, monitor integration
 - `CameraFrameTest` — orientation helpers
+- `YuvToRgbConverterTest` — BT.601 conversion correctness, rowStride padding, semiplanar pixelStride, alpha
+- `SsdAnchorsTest` — 896 anchors, grid structure, fixed anchor size, exact first-anchor coordinates
+- `DetectionDecoderTest` — anchor-relative decoding (verified against the MediaPipe calculator semantics), sigmoid scoring, threshold filtering, weighted NMS
+- `FrameGeometryTest` — letterbox projection, crop round trips, eye-line horizontalization
+- `FaceAlignerTest` — 1.5× square ROI, eye-line rotation
+- `FaceTrackerTest` — identity stability, smoothing, coasting, loss, recovery, jump rejection, confidence decay
 - `CameraPrivacyPolicyTest` — manifest has no INTERNET permission (Robolectric)
 - `CallMeLiveApplicationTest` — app singletons initialize correctly (Robolectric)
-- `MainActivityTest` — permission-denied shows overlay + disabled controls;
-  permission-granted enables controls, hides overlay (Robolectric)
+- `OnDeviceFacePerceiverFallbackTest` — perceiver degrades gracefully when the native runtime is unavailable; metadata-only frames produce no results (Robolectric)
+- `MainActivityTest` — permission-denied shows overlay + disabled controls; permission-granted enables controls, hides overlay (Robolectric)
 
 Run: `./gradlew :app:testDebugUnitTest`
+
+Robolectric android-all jars are resolved by Gradle and served from a local
+directory (`robolectric.dependency.dir`), so unit tests are hermetic — see
+`docs/DECISIONS/0006-ci-hermetic-robolectric.md`.
 
 ## Camera lifecycle tests
 
 True camera lifecycle behavior requires a camera HAL; CameraX's `ProcessCameraProvider`
-is not fully simulatable under Robolectric. BUILD 001 mitigates this with:
+is not fully simulatable under Robolectric. Mitigations:
 
-- Engine state machine that is unit-testable in isolation (future work: pure state
-  machine extraction with tests)
+- Engine state machine and all frame-buffer/geometry/tracking logic are pure and unit-tested
 - Lifecycle-safe design: `bindToLifecycle`, explicit `unbindAll()` on stop/error,
-  activity `onStop` stops the engine
+  `release()` on activity destroy (stops the analyzer thread), activity `onStop`
+  stops the engine
 
-The pure-logic parts are covered; HAL interactions are deferred to physical testing
-and (later) instrumented tests on a device farm.
+## On-device test matrix (to be executed on hardware)
 
-## Physical-device test checklist (to be executed on hardware)
+1. Install debug APK — cold start, no crash; perception status shows `active` (or `unavailable` if assets missing)
+2. Grant permission → start camera → live preview; diagnostics show non-zero FPS and detection latencies
+3. Show a face → confidence line appears; losses/recoveries count small movements/occlusions
+4. Occlude the face for ~1–3 s → tracker coasts, then reports loss; uncover → recovery event
+5. Rotate head ±30°, move across frame → landmarks follow smoothly (no jumps)
+6. Switch cameras 10×; start/stop 10× → no crash, no leaks (adb shell dumpsys meminfo stable)
+7. Background/foreground → camera released and resumed; indicator correct
+8. Record 5-min session: note median/p95 detection & total latency, sustained FPS, battery drain, thermal state
+9. Airplane mode ON → everything still works (offline verification)
+10. Logcat audit: no frame data, bitmaps, landmarks, or coordinates logged
 
-1. Install debug APK (adb install) — cold start, no crash
-2. Permission prompt appears; deny → rationale overlay; grant from settings → controls enable
-3. Grant permission → Start camera → live preview appears (front camera default)
-4. Orientation: portrait and landscape preview is upright (rotation metadata honored by PreviewView)
-5. Switch camera → rear preview works; switch back
-6. Start/stop repeatedly (10×) → no crash, no black preview, camera indicator returns to off
-7. Background the app while running → camera releases (verify via other app or camera LED);
-   foreground again → preview resumes
-8. Diagnostics overlay shows non-zero FPS while running; init ms measured once
-9. Observe Logcat: no frame data or bitmaps logged
+### Latency measurement procedure
+
+Use the diagnostics overlay (median/p95 are computed in-app over the last 120
+frames) plus `adb shell dumpsys gfxinfo` for render stats. Record: device model,
+Android version, build type, screen brightness fixed at 50%, 5-minute session,
+front camera 640×480-class analysis stream.
+
+### Acceptance gates (initial)
+
+- Median perception total ≤ 33 ms on mid/high tier (30 FPS evaluation goal)
+- No ANR; analyzer thread never blocked > 2× budget
+- Face identity stable across normal motion; ≤ 1 spurious loss per minute in good light
 
 ## Reporting rules
 
 No physical-device result may be reported as passing unless actually executed and
-recorded. See docs/BUILD_001_REPORT.md and docs/PERFORMANCE_REPORT.md for what was
+recorded. See docs/REPOSITORY_ASSESSMENT.md and docs/PERFORMANCE_REPORT.md for what was
 and was not verified.
