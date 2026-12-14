@@ -82,7 +82,10 @@ class YuvToRgbConverterTest {
         val planeHeight = 2
         val pixelStride = 2
         val rowStride = planeWidth * pixelStride
-        val source = byteArrayOf(10, 0xEE, 20, 0xEE, 30, 0xEE, 40, 0xEE, 50, 0xEE, 60, 0xEE)
+        val source = byteArrayOf(
+            10.toByte(), 0xEE.toByte(), 20.toByte(), 0xEE.toByte(), 30.toByte(), 0xEE.toByte(),
+            40.toByte(), 0xEE.toByte(), 50.toByte(), 0xEE.toByte(), 60.toByte(), 0xEE.toByte(),
+        )
         val out = ByteArray(planeWidth * planeHeight)
         YuvToRgbConverter.copyPlane(source, rowStride, pixelStride, planeWidth, planeHeight, out)
         assertEquals(byteArrayOf(10, 20, 30, 40, 50, 60).toList(), out.toList())

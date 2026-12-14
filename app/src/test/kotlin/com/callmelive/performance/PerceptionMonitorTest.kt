@@ -1,5 +1,6 @@
 package com.callmelive.performance
 
+import com.callmelive.camera.AdaptiveFrameGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
