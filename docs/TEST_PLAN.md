@@ -84,9 +84,19 @@ are vendored.
 
 ### Latest automated result (Build 003)
 
-To be filled from the CI run of the `feature/build003-face-transformation`
-branch — see the linked run in the delivery PR. All 66 Build 002 tests must
-keep passing, plus the Build 003 suites above.
+[Android CI run 49253647740](https://github.com/cybersavaged/CallMeLive/actions/runs/49253647740)
+(head `513363b`, `feature/build003-face-transformation`): **125 tests, 0
+failures, 0 skipped** across 26 suites (all 66 Build 002 tests plus 59 Build
+003 transformation tests), plus successful `:app:assembleDebug`,
+`:app:assembleRelease`, and `:app:lintDebug`. Per-suite counts are in the
+`unit-test-results` artifact of that run.
+
+Note on CI hardening during this build: Maven Central rate-limited the
+hermetic Robolectric jar download on repeated feature-branch runs; the
+workflow now caches the jars explicitly (`robolectric-deps`) and retries the
+fetch, and Gradle caching is writable on feature branches. The hermetic
+guarantee is unchanged: Robolectric still loads the jars from the local
+`robolectric.dependency.dir`.
 
 ## Camera lifecycle tests
 
