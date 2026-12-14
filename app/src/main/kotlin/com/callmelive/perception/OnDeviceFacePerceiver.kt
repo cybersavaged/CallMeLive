@@ -89,7 +89,7 @@ class OnDeviceFacePerceiver(
             alignmentRect = roi
             val landmarkStart = trackEnd
             landmarks = try {
-                landmarker.landmarks(upright, roi, frameWidth, frameHeight)
+                landmarker.landmarks(upright, roi, frameWidth, frameHeight)?.landmarks
             } catch (t: Throwable) {
                 Log.w(TAG, "Landmark inference failed: ${t.message}")
                 null
