@@ -126,12 +126,23 @@ class FaceMaskGeneratorTest {
             .generate(warp, frame, frameWidth, frameHeight)
         val wide = FaceMaskGenerator(topology, FaceMaskGenerator.Config(featherFraction = 0.3f))
             .generate(warp, frame, frameWidth, frameHeight)
-        val loop = topology.faceOvalLoop
-        val ovalIndex = loop[0]
         val ringIndex = narrow.meshVertexCount
+        fun ringRadius(mask: MaskMesh): Float = kotlin.math.hypot(
+            mask.positionsX[ringIndex] * frameWidth - frame.centerX,
+            mask.positionsY[ringIndex] * frameHeight - frame.centerY,
+        )
+        val contour = warp.displacedXs[topology.faceOvalLoop[0]] * frameWidth to
+            warp.displacedYs[topology.faceOvalLoop[0]] * frameHeight
+        val contourRadius = kotlin.math.hypot(
+            contour.first - frame.centerX, contour.second - frame.centerY,
+        )
         assertTrue(
-            kotlin.math.abs(wide.positionsX[ringIndex] - narrow.positionsX[ovalIndex]) >
-                kotlin.math.abs(narrow.positionsX[ringIndex] - narrow.positionsX[ovalIndex]),
+            "wider feather must push the ring farther from the face center",
+            ringRadius(wide) > ringRadius(narrow),
+        )
+        assertTrue(
+            "the ring must sit beyond the displaced contour",
+            ringRadius(narrow) > contourRadius,
         )
     }
 }

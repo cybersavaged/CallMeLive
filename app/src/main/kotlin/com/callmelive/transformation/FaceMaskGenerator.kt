@@ -61,7 +61,7 @@ class FaceMaskGenerator(
     private val alphas = FloatArray(vertexCount)
     private val mesh = MaskMesh(
         positionsX, positionsY, textureXs, textureYs, alphas,
-        ringTriangles(topology.faceOvalLoop, topology.meshVertexCount),
+        meshPlusRingTriangles(topology),
         topology.meshVertexCount,
         vertexCount,
     )
@@ -110,6 +110,19 @@ class FaceMaskGenerator(
             alphas[index] = 0f
         }
         return mesh
+    }
+
+    /**
+     * Full mask triangulation: the warped mesh triangles (alpha 1 region)
+     * followed by the ring quad strip (the feather). GPU buffer budgets and
+     * the CPU rasterizer both consume this single index list.
+     */
+    private fun meshPlusRingTriangles(topology: FaceMeshTopology): IntArray {
+        val ring = ringTriangles(topology.faceOvalLoop, topology.meshVertexCount)
+        val all = IntArray(topology.triangleIndices.size + ring.size)
+        topology.triangleIndices.copyInto(all, 0)
+        ring.copyInto(all, topology.triangleIndices.size)
+        return all
     }
 
     /**

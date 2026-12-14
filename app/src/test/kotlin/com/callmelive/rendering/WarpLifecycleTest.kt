@@ -327,7 +327,21 @@ class WarpLifecycleTest {
             android.content.pm.PackageManager.GET_PERMISSIONS,
         )
         val permissions = info.requestedPermissions?.toList().orEmpty()
-        assertEquals(listOf("android.permission.CAMERA"), permissions)
+        assertTrue(
+            "camera permission must remain declared",
+            "android.permission.CAMERA" in permissions,
+        )
+        assertTrue(
+            "internet access must remain undeclared",
+            "android.permission.INTERNET" !in permissions,
+        )
+        val unexpected = permissions.filterNot {
+            it == "android.permission.CAMERA" ||
+                // Injected automatically by AGP for targetSdk 34+ dynamic
+                // receivers; not a data-access permission.
+                it == "com.callmelive.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        }
+        assertEquals(emptyList<String>(), unexpected)
     }
 
     @Test

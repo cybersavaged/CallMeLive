@@ -96,7 +96,17 @@ class FaceWidthWarpTest {
                 if (jump > maxJump) maxJump = jump
             }
         }
-        assertTrue("neighboring displacement jump too large: $maxJump", maxJump < 0.02f)
+        // The analytic field is C1, so neighbor differences stay far below the
+        // displacement itself; a tear/flip would produce jumps on the order of
+        // the maximum displacement. Bound: half the max displacement.
+        var maxDisplacement = 0f
+        for (i in 0 until CanonicalFace.COUNT) {
+            maxDisplacement = maxOf(maxDisplacement, kotlin.math.hypot(dx[i], dy[i]))
+        }
+        assertTrue(
+            "neighboring displacement jump too large: $maxJump (max displacement $maxDisplacement)",
+            maxJump < 0.5f * maxDisplacement,
+        )
     }
 
     @Test
@@ -124,7 +134,13 @@ class FaceWidthWarpTest {
             val dot = dx[i] * faceAxisX + dy[i] * faceAxisY
             val magnitude = kotlin.math.hypot(dx[i], dy[i])
             if (magnitude > 1e-6f) {
-                assertTrue("vertex $i not aligned with face axis", dot / magnitude > 0.999f)
+                // Collinear with the face axis on either side: outward
+                // displacement points along +axis on the right half and
+                // -axis on the left half.
+                assertTrue(
+                    "vertex $i not aligned with face axis",
+                    kotlin.math.abs(dot / magnitude) > 0.999f,
+                )
             }
         }
     }
