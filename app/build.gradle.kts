@@ -80,11 +80,18 @@ dependencies {
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.test.junit)
 
-    // Robolectric 4.14.1 SDK 34 pre-instrumented android-all jar.
+    // Robolectric 4.14.1 android-all jars for the SDKs used by the tests.
+    // @Config(sdk = [34]) runs the sandbox on SDK 34, but Robolectric also
+    // resolves the app's targetSdk (35) jar while loading the app package.
     robolectricDeps("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricDeps("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 
 tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
     doFirst {
         val robolectricDir = layout.buildDirectory.dir("robolectric-deps").get().asFile
         robolectricDir.mkdirs()

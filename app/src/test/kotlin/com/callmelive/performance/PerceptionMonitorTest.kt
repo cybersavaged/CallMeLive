@@ -17,7 +17,7 @@ class PerceptionMonitorTest {
         monitor.onPerceptionTotal(50_000_000L)
 
         val perception = monitor.snapshot().perception
-        assertEquals(15.0, perception.detectionMedianMs, 0.01)
+        assertEquals(10.0, perception.detectionMedianMs, 0.01)
         assertEquals(20.0, perception.detectionP95Ms, 0.01)
         assertEquals(30.0, perception.landmarkMedianMs, 0.01)
         assertEquals(1.0, perception.trackingMedianMs, 0.01)

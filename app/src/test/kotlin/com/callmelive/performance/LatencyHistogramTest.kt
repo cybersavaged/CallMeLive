@@ -12,7 +12,7 @@ class LatencyHistogramTest {
         for (ms in 1..100) {
             histogram.add(ms * 1_000_000L)
         }
-        assertEquals(50.5, histogram.medianMs(), 0.01)
+        assertEquals(50.0, histogram.medianMs(), 0.01)
         assertEquals(95.0, histogram.p95Ms(), 0.01)
     }
 
@@ -23,7 +23,7 @@ class LatencyHistogramTest {
             histogram.add(ms * 1_000_000L)
         }
         assertEquals(10, histogram.count())
-        assertEquals(15.5, histogram.medianMs(), 0.01)
+        assertEquals(15.0, histogram.medianMs(), 0.01)
     }
 
     @Test

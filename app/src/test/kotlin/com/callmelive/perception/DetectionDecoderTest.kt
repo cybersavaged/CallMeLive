@@ -19,7 +19,9 @@ class DetectionDecoderTest {
         keypoints: List<Pair<Float, Float>> = emptyList(),
     ): Pair<FloatArray, FloatArray> {
         val rawBoxes = FloatArray(SsdAnchors.NUM_BOXES * DetectionDecoder.NUM_COORDS)
-        val rawScores = FloatArray(SsdAnchors.NUM_BOXES)
+        // Unset anchors must look like real "no face" logits; a raw score of 0
+        // decodes to sigmoid(0) = 0.5, which is not below the 0.5 threshold.
+        val rawScores = FloatArray(SsdAnchors.NUM_BOXES) { -100f }
         val boxOffset = anchorIndex * DetectionDecoder.NUM_COORDS
         rawBoxes[boxOffset] = xCenterOffset * 128f
         rawBoxes[boxOffset + 1] = yCenterOffset * 128f

@@ -12,10 +12,11 @@ class SsdAnchorsTest {
     }
 
     @Test
-    fun `anchor centers come from a 16x16 grid and three 8x8 grids`() {
+    fun `anchor centers come from a 16x16 grid and one distinct 8x8 grid`() {
         val anchors = SsdAnchors.generate()
         val distinctCenters = anchors.map { Pair(it.xCenter, it.yCenter) }.toSet()
-        assertEquals(16 * 16 + 3 * 8 * 8, distinctCenters.size)
+        // The three stride-16 layers produce identical center grids.
+        assertEquals(16 * 16 + 8 * 8, distinctCenters.size)
     }
 
     @Test
@@ -29,9 +30,12 @@ class SsdAnchorsTest {
     }
 
     @Test
-    fun `stride 16 layer centers use 0_5 offsets in an 8x8 grid`() {
+    fun `stride 16 layers contribute centers on the 8x8 grid`() {
         val anchors = SsdAnchors.generate()
-        val stride16Center = anchors.first { it.xCenter > 1f / 16f && it.yCenter > 1f / 16f && it.xCenter < 0.9f }
-        assertEquals(0.5f / 8f, stride16Center.xCenter, 1e-6f)
+        val stride16Center = anchors.first { it.xCenter == 0.5f / 8f && it.yCenter == 0.5f / 8f }
+        assertEquals(1.0f, stride16Center.width, 1e-6f)
+        assertEquals(1.0f, stride16Center.height, 1e-6f)
+        // Two anchors per stride-16 grid position (two scales per layer).
+        assertEquals(6, anchors.count { it.xCenter == 0.5f / 8f && it.yCenter == 0.5f / 8f })
     }
 }
