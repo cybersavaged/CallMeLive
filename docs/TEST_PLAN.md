@@ -2,10 +2,10 @@
 
 ## Test layers
 
-| Layer | Tooling | What it covers | Status (BUILD 002) |
+| Layer | Tooling | What it covers | Status (BUILD 003) |
 |---|---|---|---|
-| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion | Automated in CI |
-| Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states | Automated in CI |
+| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion, warp geometry, width warp, mask, CPU compositor, warp parameters/controller | Automated in CI |
+| Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states, mesh topology asset, viewport math + renderer lifecycle | Automated in CI |
 | Lint | Android Gradle Plugin lint | Android correctness/security checks | Automated in CI |
 | Physical device | Manual + adb | Live preview, perception accuracy/latency, tracking stability, lifecycle, thermal/battery | **Not performed for BUILD 002 delivery** (no device attached to CI or the build environment) |
 
@@ -28,13 +28,51 @@
 - `OnDeviceFacePerceiverFallbackTest` — perceiver degrades gracefully when the native runtime is unavailable; metadata-only frames produce no results (Robolectric)
 - `MainActivityTest` — permission-denied shows overlay + disabled controls; permission-granted enables controls, hides overlay (Robolectric)
 
+### Build 003 transformation suites
+
+Fixtures: `app/src/test/resources/face_mesh_topology_test.bin` (the vendored
+topology asset, loadable on the JVM) and `canonical_face_2d.bin` (the 468
+canonical-model positions projected to 2D, upright, normalized — used to build
+deterministic synthetic landmark sets without Android hardware).
+
+- `WarpParametersTest` — intensity validation/clamping, identity fast path,
+  max-displacement limit, controller enable/intensity/effect/reset/mid-stream
+  changes
+- `FaceWarpGeometryTest` — face frame center/radii from the oval, exact
+  to/from-face-space inverse, eye-line rotation convention, degeneracy
+  detection (flipped triangle), landmark-index contract
+- `FaceMeshTopologyTest` — vendored asset: 898 triangles / 468 vertices,
+  index range, full vertex coverage, oval loop starts at vertex 10, closed
+  walk, deterministic extraction (Robolectric)
+- `FaceWidthWarpTest` — identity at 0% intensity, monotonic intensity response,
+  displacement cap at 100%, cheek symmetry (234/454), center preservation
+  (nose 1), neighbor smoothness (max jump bound), triangle orientation
+  preserved at full intensity, rotated-face axis alignment
+- `FaceMaskGeneratorTest` — 504 mask vertices / 970 triangles, alpha 1 inside /
+  0 at ring, ring outside displaced contour, outward extrusion direction,
+  mask/warp array consistency, skirt triangle composition, feather-fraction
+  effect
+- `FaceCompositorTest` — identity mapping exact, deterministic output,
+  background preserved outside the mask, resampling under displacement,
+  feather alpha blending (incl. exact half-blend), degenerate triangle skip
+- `WarpRendererTest` — viewport math: center invariance for all rotations +
+  mirror, fill-center coverage/scale, mirror axis flip, 90° edge mapping,
+  unsupported rotation rejection, activation callback once-per-change, release
+  stops events (Robolectric)
+- `WarpLifecycleTest` — disabled → no plan/inactive renderer; enabled + face →
+  mesh submitted with mirroring flag; face loss → plan cleared + renderer
+  deactivated + no further submissions; invalid pixels → no-op; CPU-reference
+  path produces composited pixels; slot cleared/released without crash;
+  released renderer ignores calls; no new permissions; mid-stream parameter
+  changes (Robolectric)
+
 Run: `./gradlew :app:testDebugUnitTest`
 
 Robolectric android-all jars are resolved by Gradle and served from a local
 directory (`robolectric.dependency.dir`), so unit tests are hermetic — see
 `docs/DECISIONS/0006-ci-hermetic-robolectric.md`.
 
-### Latest automated result
+### Latest automated result (Build 002 reference)
 
 [Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
 (head `b3e3a57`): **66 tests, 0 failures, 0 skipped** across 17 suites, plus
@@ -43,6 +81,12 @@ Per-suite counts are in the `unit-test-results` artifact of that run. Note that
 Robolectric resolves the app targetSdk (35) android-all jar while loading the
 app package even though the sandbox runs on SDK 34, so both SDK 34 and 35 jars
 are vendored.
+
+### Latest automated result (Build 003)
+
+To be filled from the CI run of the `feature/build003-face-transformation`
+branch — see the linked run in the delivery PR. All 66 Build 002 tests must
+keep passing, plus the Build 003 suites above.
 
 ## Camera lifecycle tests
 
@@ -66,6 +110,21 @@ is not fully simulatable under Robolectric. Mitigations:
 8. Record 5-min session: note median/p95 detection & total latency, sustained FPS, battery drain, thermal state
 9. Airplane mode ON → everything still works (offline verification)
 10. Logcat audit: no frame data, bitmaps, landmarks, or coordinates logged
+
+### Build 003 device additions (pending)
+
+11. Enable face-width warp → warped preview visible over the camera image;
+    background/shoulders/hairline outside the mask unchanged
+12. Intensity sweep 0 → 50 → 100% → visibly proportional widening; 0% shows the
+    original preview (GL overlay hidden, no warp work in diagnostics)
+13. Reset + disable → immediate return to the original preview
+14. Turn head / rotate phone (all 4 orientations) → mask follows the face; no
+    tearing, no rectangular cutouts, no seam at the feather ring
+15. Occlude the face → preview returns to the original image; recovery restores
+    the warp without jumps (temporal smoothing reset)
+16. Warp stage medians (geometry/mask/composite/copy) recorded from the
+    diagnostics overlay — 10 ms warp+composite target checked on hardware
+17. GL context churn: rotate/lock screen 10× → no GL errors, no leaks
 
 ### Latency measurement procedure
 

@@ -1,4 +1,4 @@
-# CallMeLive — Performance Report (Build 002)
+# CallMeLive — Performance Report (Build 003)
 
 ## Reporting rules
 
@@ -39,6 +39,11 @@ no local Gradle invocation was possible. This is not a device test result.
   numbers; the diagnostics overlay already prints median/p95 for every stage.
 - **Sustained FPS on hardware**: not measured (same reason).
 - **Battery, thermal, CPU/GPU/NPU utilization**: not measured.
+- **Build 003 warp/composite latency on any device**: not measured. The Build
+  003 delivery environment has no device, and the sandbox/CI cannot execute
+  camera pipelines. The instrumentation below exists so the physical test
+  matrix can produce these numbers; **no estimate is offered in their
+  place**.
 
 Any latency/FPS figures for real devices will be appended here with device
 model, Android version, build type, and session conditions when the physical
@@ -53,6 +58,15 @@ now reports, per session:
   as dropped), average/max pipeline processing time, camera init time.
 - Perception stage latencies with median and p95 over the last 120 processed
   frames: detection, landmarks (mesh), tracking, perception total.
+- Build 003 warp stage latencies with median and p95 over the last 120
+  processed frames (`performance.WarpStage` measurement points):
+  - `warp_geometry` — face-frame projection + displacement + validation +
+    smoothing (FaceWarpEngine)
+  - `warp_mask` — feathered mask generation (FaceMaskGenerator)
+  - `warp_composite` — CPU-reference compositing when that mode is selected
+  - `warp_copy` — pixel copy into renderer slots on the GPU path
+  - (the GL draw itself is not timed in-app; use `adb shell dumpsys gfxinfo`
+    on hardware)
 - Perception status (`active` / `unavailable` / `idle`), smoothed face
   confidence, face-loss and face-recovery event counts.
 
@@ -77,6 +91,25 @@ measurements, not simulated ones.
   delegate for the detector, detector stride skipping (landmarks every Nth
   frame), and lower analysis resolution. None of these trade-offs have been
   exercised yet on hardware.
+
+## Build 003 performance design (targets, not measurements)
+
+- Budget split: 33.3 ms total frame budget at 30 FPS; **10 ms target for warp
+  + compositing** (geometry, mask, composite/copy combined). The 468-vertex
+  displacement and 970-triangle mask/raster work are O(mesh) with reusable
+  buffers — no per-frame array allocation in the engine, mask generator, or
+  renderer submission path.
+- Zero intensity and disabled effect short-circuit **before** any geometry
+  work: no plan is produced, the GL overlay is hidden, and the preview shows
+  the original camera image untouched.
+- The adaptive frame gate and `KEEP_ONLY_LATEST` strategy from Build 002 are
+  unchanged and continue to bound end-to-end latency on the analyzer thread.
+- GPU path work per active frame: one texture upload (analysis frame, size
+  change detected) + two draw calls (background quad, warped mesh). Texture
+  upload dominates; it is the measured `warp_copy`-adjacent cost to watch on
+  hardware.
+- All targets above are design goals. None has been validated on hardware;
+  see the explicit not-measured list.
 
 ## Device test matrix (to be executed)
 

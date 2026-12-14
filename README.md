@@ -11,11 +11,11 @@ leave the phone.
 | 001 | Camera preview foundation (CameraX, permissions, diagnostics) | Done |
 | 001.1 | Foundation stabilization (CI, tests, lifecycle review) | Done |
 | 002 | On-device face perception (detection, 468-pt landmarks, alignment, tracking) | Implemented — device validation pending |
-| 003 | On-device AI face transformation | Not started |
+| 003 | Offline face warp & compositing (face-width effect, GPU preview, CPU reference) | Implemented — device validation pending |
 
 ## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — module map, data flow, frame-buffer strategy
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — module map, data flow, warp engine, frame-buffer strategy
 - [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — build scope and coordinate-system contract
 - [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — automated tests + physical device matrix
 - [docs/REPOSITORY_ASSESSMENT.md](docs/REPOSITORY_ASSESSMENT.md) — findings from the latest repo state
