@@ -53,10 +53,12 @@ android {
 
 // Robolectric normally downloads its android-all jars from Maven Central at test
 // execution time, which makes CI tests depend on network reliability (this caused
-// a real CI failure). Resolving the exact artifact here and pointing Robolectric
-// at the copied directory makes unit tests hermetic.
+// real CI failures). Resolving the exact artifacts here and pointing Robolectric
+// at the copied directory makes unit tests hermetic. The configuration must be
+// resolvable, otherwise the copy contributes no files.
 val robolectricDeps by configurations.creating {
     isCanBeConsumed = false
+    isCanBeResolved = true
     isVisible = false
 }
 
@@ -87,18 +89,18 @@ dependencies {
     robolectricDeps("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+
+val copyRobolectricDeps = tasks.register<Copy>("copyRobolectricDeps") {
+    from(robolectricDeps)
+    into(robolectricDepsDir)
+}
+
 tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricDeps)
+    systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-    }
-    doFirst {
-        val robolectricDir = layout.buildDirectory.dir("robolectric-deps").get().asFile
-        robolectricDir.mkdirs()
-        copy {
-            from(robolectricDeps)
-            into(robolectricDir)
-        }
-        systemProperty("robolectric.dependency.dir", robolectricDir.absolutePath)
     }
 }
