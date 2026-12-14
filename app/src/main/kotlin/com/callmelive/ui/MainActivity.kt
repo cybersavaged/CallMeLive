@@ -47,7 +47,9 @@ class MainActivity : AppCompatActivity() {
 
         diagnosticsCollector = app.diagnosticsCollector
         cameraEngine = CameraEngine(applicationContext, this, app.framePipeline, app.performanceMonitor)
-        cameraEngine.setStateListener { state -> onCameraStateChanged(state) }
+        cameraEngine.setStateListener(CameraEngine.StateListener { state ->
+            onCameraStateChanged(state)
+        })
 
         binding.startStopButton.setOnClickListener { toggleCamera() }
         binding.switchCameraButton.setOnClickListener {

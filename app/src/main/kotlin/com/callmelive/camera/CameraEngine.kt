@@ -31,7 +31,7 @@ class CameraEngine(
     private val performanceMonitor: PerformanceMonitor,
     private val clock: () -> Long = System::nanoTime,
 ) {
-    interface StateListener {
+    fun interface StateListener {
         fun onStateChanged(state: CameraEngineState)
     }
 
