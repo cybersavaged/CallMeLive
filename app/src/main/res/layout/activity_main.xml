@@ -11,6 +11,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <android.opengl.GLSurfaceView
+        android:id="@+id/warpOverlayView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/cameraActiveBadge"
         android:layout_width="wrap_content"
@@ -77,7 +83,69 @@
         android:textColor="#B0BEC5"
         android:textSize="11sp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/controls" />
+        app:layout_constraintBottom_toTopOf="@id/warpPanel" />
+
+    <LinearLayout
+        android:id="@+id/warpPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/controls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Switch
+                android:id="@+id/warpSwitch"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/warp_effect"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/warpEffectButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/warp_effect_face_width" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <SeekBar
+                android:id="@+id/warpIntensityBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:contentDescription="@string/warp_intensity"
+                android:max="100"
+                android:progress="0" />
+
+            <TextView
+                android:id="@+id/warpIntensityValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="44sp"
+                android:gravity="end"
+                android:text="@string/warp_intensity_zero"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/warpResetButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/warp_reset" />
+        </LinearLayout>
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/controls"

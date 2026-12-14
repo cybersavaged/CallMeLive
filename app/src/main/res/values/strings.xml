@@ -17,4 +17,11 @@
     <string name="permission_grant">Grant camera access</string>
     <string name="permission_denied_settings">Camera permission was denied. Enable it in system settings to use CallMeLive.</string>
     <string name="error_camera_init">Camera could not start. Try again or switch cameras.</string>
+    <string name="warp_effect">Effect</string>
+    <string name="warp_effect_face_width">Face width</string>
+    <string name="warp_effect_none">Off</string>
+    <string name="warp_intensity">Transformation intensity</string>
+    <string name="warp_intensity_zero">0%</string>
+    <string name="warp_intensity_format">%1$d%%</string>
+    <string name="warp_reset">Reset</string>
 </resources>
