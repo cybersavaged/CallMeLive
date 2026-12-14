@@ -111,8 +111,14 @@ class FaceMaskGeneratorTest {
             val a = ringTriangles[i]
             val b = ringTriangles[i + 1]
             val c = ringTriangles[i + 2]
+            // Quad-strip triangles bridge the contour and the ring: one
+            // contour vertex + two ring vertices, or two contour + one ring.
             val ringCount = listOf(a, b, c).count { it >= mask.meshVertexCount }
-            assertEquals(1, ringCount)
+            assertTrue("skirt triangle must touch the ring", ringCount in 1..2)
+            assertTrue(
+                "skirt triangle must anchor on the contour",
+                listOf(a, b, c).any { it < mask.meshVertexCount },
+            )
         }
     }
 
