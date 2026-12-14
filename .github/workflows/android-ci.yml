@@ -27,11 +27,6 @@ jobs:
           # full dependency re-download from Maven Central on every run; the
           # central registry rate-limits that pattern aggressively.
           cache-read-only: false
-        with:
-          # Feature branches default to read-only caching, which would force a
-          # full dependency re-download from Maven Central on every run; the
-          # central registry rate-limits that pattern aggressively.
-          cache-read-only: false
 
       # gradle/actions/setup-gradle caches read-only on non-default branches,
       # so the hermetic Robolectric android-all jars would otherwise be
