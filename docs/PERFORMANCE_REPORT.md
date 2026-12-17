@@ -50,15 +50,33 @@ qualification; no number is claimed here.
 ### CI-verified automated results (GitHub Actions, ubuntu-latest, JDK 17)
 
 All four checks pass on the delivery branch. Reference run:
-[Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
-(head `b3e3a57`, 2026-12-14):
+[Android CI run 50122380728](https://github.com/cybersavaged/CallMeLive/actions/runs/50122380728)
+(head `0e4e0a4`, Build 004 branch, 2026-12-17):
 
 | Check | Result |
 |---|---|
 | `:app:assembleDebug` | SUCCESS |
 | `:app:assembleRelease` | SUCCESS (minify + resource shrink) |
-| `:app:testDebugUnitTest` | SUCCESS — 66 tests, 0 failures, 0 skipped |
+| `:app:testDebugUnitTest` | SUCCESS — 157 tests, 0 failures, 0 skipped (32 suites) |
 | `:app:lintDebug` | SUCCESS |
+
+Model-binary validation results (Build 004, from the CI test run over the
+real vendored binaries — the only execution environment available):
+
+| Fact | Detection | Mesh |
+|---|---|---|
+| Schema version | 3 | 3 |
+| Input contract | `[1,128,128,3]` float32 | `[1,192,192,3]` float32 |
+| Output contracts | `[1,896,16]` + `[1,896,1]` | `[1,1,1,1404]` + `[1,1,1,1]` |
+| I/O quantization | none declared | none declared |
+| Internal storage | FLOAT16 kernels + INT32 constants | FLOAT32 + INT32 constants |
+| Operator codes | 9 | 6 |
+| Digest pins | both match `MODEL_LICENSE_REGISTER.md` |
+
+(The mesh output shapes were initially assumed to be `[1,1404]`/`[1,1]`;
+parsing the actual binaries corrected them to 4-D — the on-device
+`ModelContract` was aligned before any device ever ran, avoiding a
+guaranteed UNAVAILABLE degradation.)
 
 The unit-test breakdown per suite is in `docs/TEST_PLAN.md`.
 

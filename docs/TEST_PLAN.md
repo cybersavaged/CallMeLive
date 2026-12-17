@@ -132,6 +132,18 @@ matrix:
    implementation run on desktop LiteRT, wire it into a Robolectric-excluded,
    device-only test task — never approximate it in CI.
 
+### Latest automated result (Build 004)
+
+[Android CI run 50122380728](https://github.com/cybersavaged/CallMeLive/actions/runs/50122380728)
+(head `0e4e0a4`, `vibe/build004-ondevice-validation-6a0ba8`): **157 tests, 0
+failures, 0 skipped across 32 suites**, plus successful
+`:app:assembleDebug`, `:app:assembleRelease`, and `:app:lintDebug`.
+Build 004 added 32 tests over the Build 003.2 baseline (125): 6 real-binary
+`ModelBinaryValidationTest`, 8 `FaceTrackerStabilityTest`, 4
+`ThermalPolicyTest`, 2 `ThermalGateIntegrationTest`, and 8 (from 4)
+`DeviceValidationReportTest` for the schema-v2 evidence block. Per-suite
+counts are in the run's `unit-test-results` artifact.
+
 ### Latest automated result (Build 002 reference)
 
 [Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
