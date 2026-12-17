@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import com.callmelive.runtime.AccelerationMode
 import com.callmelive.runtime.LiteRtModelRunner
 import com.callmelive.runtime.ModelContract
 import kotlin.math.exp
@@ -116,10 +117,14 @@ class FaceMeshLandmarker private constructor(
             return 0
         }
 
-        fun create(context: Context, numThreads: Int = 4): FaceMeshLandmarker? {
+        fun create(
+            context: Context,
+            numThreads: Int = 4,
+            acceleration: AccelerationMode = AccelerationMode.CPU,
+        ): FaceMeshLandmarker? {
             val mapped = LiteRtModelRunner.loadMappedAsset(MODEL_ASSET_PATH, context) ?: return null
             return try {
-                val runner = LiteRtModelRunner(mapped, numThreads)
+                val runner = LiteRtModelRunner(mapped, numThreads, acceleration)
                 val violation = ModelContract.violation(
                     mapped,
                     runner,

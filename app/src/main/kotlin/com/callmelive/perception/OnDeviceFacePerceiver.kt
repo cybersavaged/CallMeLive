@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.callmelive.camera.CameraFrame
 import com.callmelive.performance.PerformanceMonitor
+import com.callmelive.runtime.AccelerationMode
 
 /**
  * Production on-device perceiver: detection -> alignment -> landmarks ->
@@ -19,6 +20,7 @@ class OnDeviceFacePerceiver(
     private val monitor: PerformanceMonitor,
     override val name: String = "perception",
     numThreads: Int = 4,
+    acceleration: AccelerationMode = AccelerationMode.CPU,
 ) : FacePerceiver {
 
     private val appContext = context.applicationContext
@@ -41,8 +43,8 @@ class OnDeviceFacePerceiver(
         var loadedDetector: BlazeFaceDetector? = null
         var loadedLandmarker: FaceMeshLandmarker? = null
         try {
-            loadedDetector = BlazeFaceDetector.create(appContext, numThreads)
-            loadedLandmarker = FaceMeshLandmarker.create(appContext, numThreads)
+            loadedDetector = BlazeFaceDetector.create(appContext, numThreads, acceleration)
+            loadedLandmarker = FaceMeshLandmarker.create(appContext, numThreads, acceleration)
         } catch (t: Throwable) {
             Log.w(TAG, "Perception models unavailable: ${t.message}")
         }
