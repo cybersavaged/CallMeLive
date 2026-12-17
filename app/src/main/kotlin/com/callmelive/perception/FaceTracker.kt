@@ -43,6 +43,10 @@ class FaceTracker(
     private var confidence = 0f
     private var lostFrames = 0
 
+    /** The detection matched in the most recent [update] call, if any. */
+    var lastMatchedDetection: DetectedFace? = null
+        private set
+
     val isTracking: Boolean
         get() = activeId >= 0
 
@@ -50,7 +54,21 @@ class FaceTracker(
      * Updates the track with this frame's best detection (may be null).
      * Returns the current track state, or null when no face is held.
      */
-    fun update(detection: DetectedFace?): TrackState? {
+    fun update(detection: DetectedFace?): TrackState? = update(if (detection == null) emptyList() else listOf(detection))
+
+    /**
+     * Updates the track from this frame's detections.
+     *
+     * Selection is geometrically consistent: while a track is held, the
+     * detection that best overlaps the track (highest IoU) is followed, so a
+     * second, brighter-scoring face entering the frame cannot starve the
+     * tracked face (its own detection would otherwise be discarded every
+     * frame until the grace period expired). Without a track, the
+     * highest-scoring detection acquires the primary face (MVP: one face).
+     */
+    fun update(detections: List<DetectedFace>): TrackState? {
+        val detection = selectDetection(detections)
+        lastMatchedDetection = detection
         if (detection == null) {
             return onMissingDetection()
         }
@@ -79,6 +97,17 @@ class FaceTracker(
         return TrackState(activeId, current[0], current[1], current[2], current[3], confidence, coasting = false)
     }
 
+    private fun selectDetection(detections: List<DetectedFace>): DetectedFace? {
+        if (detections.isEmpty()) return null
+        val current = smoothed ?: return detections.maxByOrNull { it.score }
+        return detections.maxByOrNull { detection ->
+            iou(
+                current,
+                floatArrayOf(detection.boxXMin, detection.boxYMin, detection.boxXMax, detection.boxYMax),
+            )
+        }
+    }
+
     private fun onMissingDetection(): TrackState? {
         val current = smoothed ?: return null
         lostFrames++
@@ -104,6 +133,7 @@ class FaceTracker(
         smoothed = null
         confidence = 0f
         lostFrames = 0
+        lastMatchedDetection = null
     }
 
     private fun iou(a: FloatArray, b: FloatArray): Float {

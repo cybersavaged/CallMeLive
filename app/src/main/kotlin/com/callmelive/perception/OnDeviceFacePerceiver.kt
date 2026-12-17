@@ -80,8 +80,10 @@ class OnDeviceFacePerceiver(
         }
         val detectionEnd = monitor.clockNanos()
 
-        val best = detections.maxByOrNull { it.score }
-        val tracked = tracker.update(best)
+        val tracked = tracker.update(detections)
+        // Only a geometrically-matched detection (not a coasting placeholder,
+        // not a jump-rejected far face) is a valid alignment/landmark source.
+        val best = if (tracked != null && !tracked.coasting) tracker.lastMatchedDetection else null
         val trackEnd = monitor.clockNanos()
 
         var landmarks: FaceLandmarks? = null
