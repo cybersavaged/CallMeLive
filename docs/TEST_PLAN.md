@@ -4,7 +4,7 @@
 
 | Layer | Tooling | What it covers | Status (BUILD 003.1) |
 |---|---|---|---|
-| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion, warp geometry, width warp, mask, CPU compositor, warp parameters/controller | Automated in CI |
+| JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion, warp geometry, width warp, mask, CPU compositor, warp parameters/controller, renderer mesh-ownership copy | Automated in CI |
 | Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states, mesh topology asset, viewport math + renderer lifecycle, device-validation report format | Automated in CI |
 | Lint | Android Gradle Plugin lint | Android correctness/security checks | Automated in CI |
 | Emulator smoke (optional) | adb + emulator | App launches, UI navigation; **no real camera HAL** — never counts as a device result | Not run |
@@ -36,6 +36,10 @@
   `PerformanceMonitor` verbatim, string escaping (quotes/backslashes/control
   characters), US-locale finite numbers, app-private `validation/` save path,
   emulator-flag detection on the Robolectric environment (Robolectric)
+- `SlotMeshFillTest` — Build 003.2 mesh-ownership fix: submissions copy mask
+  vertex arrays into slot-owned storage, source-array mutation after
+  submission cannot change slot data, full 504-vertex capacity, oversized
+  meshes rejected loudly (JVM)
 
 ### Build 003 transformation suites
 
