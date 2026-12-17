@@ -41,6 +41,13 @@ import javax.microedition.khronos.opengles.GL10
 class GpuWarpRenderer(
     private val surfaceView: GLSurfaceView,
     private val onActiveChanged: ((active: Boolean) -> Unit)? = null,
+    /**
+     * Build 004 qualification hook: invoked on the submitting (analyzer)
+     * thread after each submission's slot-owned mesh copy, with its duration
+     * in nanoseconds (monotonic clock). Null in production default wiring is
+     * allowed; the callback must not allocate.
+     */
+    private val onMeshCopied: ((meshCopyNanos: Long) -> Unit)? = null,
 ) : GLSurfaceView.Renderer, WarpRenderer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -249,12 +256,14 @@ class GpuWarpRenderer(
     }
 
     private fun fillMesh(slot: FrameSlot, mesh: MaskMesh) {
+        val start = System.nanoTime()
         slot.meshVertexCount = SlotMeshFill.fill(
             slot.meshPositionsX, slot.meshPositionsY,
             slot.meshTextureXs, slot.meshTextureYs, slot.meshAlphas, mesh,
         )
         slot.triangleIndices = mesh.triangleIndices
         slot.hasMesh = true
+        onMeshCopied?.invoke(System.nanoTime() - start)
     }
 
     private fun drawWarpMesh(slot: FrameSlot, transform: WarpViewport.Transform) {

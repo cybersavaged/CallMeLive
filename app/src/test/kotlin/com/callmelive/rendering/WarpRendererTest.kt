@@ -74,7 +74,7 @@ class WarpRendererTest {
             androidx.test.core.app.ApplicationProvider.getApplicationContext(),
         )
         val events = mutableListOf<Boolean>()
-        val renderer = GpuWarpRenderer(surfaceView) { active -> events.add(active) }
+        val renderer = GpuWarpRenderer(surfaceView, onActiveChanged = { active -> events.add(active) })
         renderer.setActive(true)
         renderer.setActive(true)
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

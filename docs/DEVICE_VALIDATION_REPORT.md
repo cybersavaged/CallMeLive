@@ -1,9 +1,21 @@
-# CallMeLive — Device Validation Report (Build 003.1)
+# CallMeLive — Device Validation Report (Build 003.1, evidence schema 004)
 
 Status: **no physical-device scenario has been executed.** Every scenario below
 is **PENDING**. A scenario may only be moved out of PENDING when its evidence
 (JSON report, screen capture, or adb output) exists and is referenced in the
 *evidence* column. Design targets are never recorded as results.
+
+Build 004 extended the evidence format and added two verification axes to the
+scenarios, both still PENDING hardware:
+
+- **Model evidence (DV-01, DV-05)** — the report's `model` block must show
+  `available: true`, both models with `contractVerified: true` and their pinned
+  SHA-256 digests; any on-device contract failure is a fail condition for the
+  scenario.
+- **Acceleration + thermal evidence (DV-03, DV-05, DV-14)** — record
+  `model.models[*].effectiveAcceleration` (NNAPI may fall back to CPU per
+  device) and `thermalStatus`/`thermalStatusName`; correlate thermal status
+  with FPS in DV-14 (docs/DECISIONS/0018).
 
 ## Evidence separation
 
@@ -14,10 +26,15 @@ is **PENDING**. A scenario may only be moved out of PENDING when its evidence
 | Physical-device tests | Manual procedure + in-app report export + adb | The only basis for pass/fail device claims | This file |
 
 The in-app validation report (`Save report` button, `schema:
-callmelive-device-report/1`) records device facts (model, Android/SDK,
-hardware, SOC, ABIs, display) and the full performance snapshot (FPS, frame
-drops, perception and warp-stage median/p95 latencies, memory, face
-loss/recovery counts) at capture time. Retrieve with:
+callmelive-device-report/2`) records device facts (model, Android/SDK,
+hardware, SOC, ABIs, display geometry, **refresh rate, GLES version, total
+RAM, app version, and the git commit the installed build was made from**), the
+full performance snapshot (FPS, frame drops, perception and warp-stage
+median/p95 latencies, full-pipeline p50/p95 **with sample count**, mesh-copy
+median/p95, session duration, adaptive-gate skip level, thermal status,
+memory, face loss/recovery counts), and the verified model-evidence block
+(per-model digest, contract status, requested vs effective acceleration) at
+capture time. Retrieve with:
 
 ```
 adb pull /sdcard/Android/data/com.callmelive.debug/files/validation/ ./evidence/<device>/
@@ -165,6 +182,55 @@ Acceptance: ≤ 1 spurious loss per minute in good light (docs/TEST_PLAN.md).
 2. Verify: no frame data, bitmaps, landmark coordinates, or face geometry in
    the log. The validation report itself must contain counters and device
    identifiers only.
+
+### DV-17 — Extended-session stability — **PENDING**
+
+1. 30-minute continuous front-camera session, warp at 50%, brightness 50%.
+2. Record at 0/10/20/30-minute marks (report JSON each): FPS, pipeline
+   p50/p95 + sample count, gate skip level, mesh-copy median, thermal status,
+   memory available.
+3. Acceptance: no crash/ANR; no monotonic memory growth (meminfo at each mark);
+   any degradation must be explained by recorded thermal status, not a leak.
+
+### Result-record template (every executed scenario uses this)
+
+| Field | Content |
+|---|---|
+| Test identifier | e.g. `DV-06` |
+| Device identifier | `manufacturer model` (+ report `device.gitCommit`) |
+| App commit | report `device.gitCommit` / `device.appVersion` |
+| Test date | date of the session |
+| Procedure | scenario steps as defined here (note any deviation) |
+| Expected result | the scenario's acceptance criteria |
+| Actual result | what was observed (numbers from the report JSON, verbatim) |
+| Evidence reference | pulled report file name(s), screencaps, adb outputs |
+| Status | `pass` / `fail` / `blocked` / `pending` |
+| Known limitations | e.g. sample counts, unavailable metrics, lighting notes |
+
+A scenario without all ten fields filled is not a completed execution.
+
+## Thermal, battery and sustained-load procedures (DV-14, DV-17)
+
+Run each phase as its own session with a report JSON captured at the end
+(and at the intermediate marks below). Record environmental conditions for
+every phase: room temperature (approximate), device surface feel is **not** a
+measurement — only the device-reported `thermalStatus`/`thermalStatusName`
+(API 29+) and, where accessible, `adb shell dumpsys thermalservice` counts as
+data. Surface temperature measured with an IR thermometer, if available, is
+recorded separately and labeled as such.
+
+| Phase | Setup | Record |
+|---|---|---|
+| T0 — Idle baseline | App foregrounded, camera stopped, screen on, 5 min | battery level at start/end, thermal status |
+| T1 — Camera without warp | Front camera, warp disabled, 5 min | FPS, pipeline p50/p95, gate skip level, battery delta, thermal status |
+| T2 — Camera with warp | Same, warp 50%, 5 min | same as T1 + warp-stage and mesh-copy medians |
+| T3 — Sustained warp | Same, 15 min continuous | marks at 5/10/15 min: FPS, thermal status, gate skip level, battery delta |
+| T4 — Extended session | DV-17 protocol (30 min) | marks at 10-min intervals incl. meminfo |
+
+Battery procedure (unchanged from DV-14): device off charger, start ≥ 80%,
+`adb shell dumpsys batterystats --reset` before T1, `--charged` dump after
+each phase; the batterystats diff is the battery evidence, the report JSON the
+performance evidence. No battery/thermal claim without both.
 
 ## Visual quality scenarios (capture-based)
 

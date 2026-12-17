@@ -1,7 +1,13 @@
 package com.callmelive.diagnostics
 
+import android.app.ActivityManager
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.view.Display
+import com.callmelive.BuildConfig
+import com.callmelive.performance.ThermalPolicy
+import com.callmelive.runtime.ModelRuntimeFacts
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,6 +32,15 @@ data class DeviceFacts(
     val displayHeightPx: Int,
     val densityDpi: Int,
     val likelyEmulator: Boolean,
+    /** Primary display refresh rate in Hz (0 when unavailable). */
+    val refreshRateHz: Float,
+    /** GLES version reported by the device configuration, e.g. "3.2" ("unknown" fallback). */
+    val glEsVersion: String,
+    /** Total device RAM in MB (memory the report's memory block also reports per session). */
+    val totalRamMb: Long,
+    val appVersion: String,
+    /** Short commit SHA the installed app was built from ("unknown" outside a git checkout). */
+    val gitCommit: String,
 )
 
 /**
@@ -48,7 +63,34 @@ class DeviceFactsCollector(context: Context) {
         displayHeightPx = appContext.resources.displayMetrics.heightPixels,
         densityDpi = appContext.resources.displayMetrics.densityDpi,
         likelyEmulator = isLikelyEmulator(),
+        refreshRateHz = refreshRate(),
+        glEsVersion = glEsVersion(),
+        totalRamMb = totalRamMb(),
+        appVersion = BuildConfig.VERSION_NAME,
+        gitCommit = BuildConfig.GIT_COMMIT,
     )
+
+    private fun refreshRate(): Float {
+        val displayManager = appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val display: Display? = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        return display?.refreshRate ?: 0f
+    }
+
+    private fun glEsVersion(): String = try {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        activityManager.deviceConfigurationInfo.glEsVersion
+    } catch (_: Exception) {
+        UNKNOWN_GLES
+    }
+
+    private fun totalRamMb(): Long = try {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memInfo)
+        memInfo.totalMem / BYTES_PER_MB
+    } catch (_: Exception) {
+        -1L
+    }
 
     private fun socModel(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -67,6 +109,8 @@ class DeviceFactsCollector(context: Context) {
 
     companion object {
         const val UNKNOWN_SOC = "unknown"
+        const val UNKNOWN_GLES = "unknown"
+        private const val BYTES_PER_MB = 1024L * 1024L
     }
 }
 
@@ -82,7 +126,12 @@ class DeviceFactsCollector(context: Context) {
  */
 object DeviceValidationReport {
 
-    fun toJson(facts: DeviceFacts, snapshot: DiagnosticsSnapshot, capturedAtUtc: String): String = buildString {
+    fun toJson(
+        facts: DeviceFacts,
+        snapshot: DiagnosticsSnapshot,
+        capturedAtUtc: String,
+        modelFacts: ModelRuntimeFacts? = null,
+    ): String = buildString {
         append("{\n")
         append("  \"schema\": ").append(quote(SCHEMA)).append(",\n")
         append("  \"capturedAtUtc\": ").append(quote(capturedAtUtc)).append(",\n")
@@ -97,8 +146,14 @@ object DeviceValidationReport {
         append("    \"displayWidthPx\": ").append(facts.displayWidthPx).append(",\n")
         append("    \"displayHeightPx\": ").append(facts.displayHeightPx).append(",\n")
         append("    \"densityDpi\": ").append(facts.densityDpi).append(",\n")
-        append("    \"likelyEmulator\": ").append(facts.likelyEmulator).append("\n")
+        append("    \"likelyEmulator\": ").append(facts.likelyEmulator).append(",\n")
+        append("    \"refreshRateHz\": ").append(number3(facts.refreshRateHz)).append(",\n")
+        append("    \"glEsVersion\": ").append(quote(facts.glEsVersion)).append(",\n")
+        append("    \"totalRamMb\": ").append(facts.totalRamMb).append(",\n")
+        append("    \"appVersion\": ").append(quote(facts.appVersion)).append(",\n")
+        append("    \"gitCommit\": ").append(quote(facts.gitCommit)).append("\n")
         append("  },\n")
+        append("  \"model\": ").append(modelBlock(modelFacts)).append(",\n")
         append("  \"memory\": {\n")
         append("    \"totalMb\": ").append(snapshot.memory.totalMb).append(",\n")
         append("    \"availableMb\": ").append(snapshot.memory.availableMb).append(",\n")
@@ -112,6 +167,14 @@ object DeviceValidationReport {
         append("    \"averageProcessingMs\": ").append(number(p.averageProcessingMs)).append(",\n")
         append("    \"maxProcessingMs\": ").append(number(p.maxProcessingMs)).append(",\n")
         append("    \"cameraInitMs\": ").append(p.cameraInitMs).append(",\n")
+        append("    \"pipelineMedianMs\": ").append(number(p.pipelineMedianMs)).append(",\n")
+        append("    \"pipelineP95Ms\": ").append(number(p.pipelineP95Ms)).append(",\n")
+        append("    \"pipelineSampleCount\": ").append(p.pipelineSampleCount).append(",\n")
+        append("    \"sessionSeconds\": ").append(number(p.sessionSeconds)).append(",\n")
+        append("    \"gateSkipLevel\": ").append(p.gateSkipLevel).append(",\n")
+        append("    \"thermalStatus\": ").append(p.thermalStatus).append(",\n")
+        append("    \"thermalStatusName\": ")
+            .append(quote(ThermalPolicy.statusName(p.thermalStatus))).append(",\n")
         append("    \"perception\": {\n")
         val perception = p.perception
         append("      \"status\": ").append(quote(perception.status)).append(",\n")
@@ -136,7 +199,9 @@ object DeviceValidationReport {
         append("      \"compositeMedianMs\": ").append(number(w.compositeMedianMs)).append(",\n")
         append("      \"compositeP95Ms\": ").append(number(w.compositeP95Ms)).append(",\n")
         append("      \"copyMedianMs\": ").append(number(w.copyMedianMs)).append(",\n")
-        append("      \"copyP95Ms\": ").append(number(w.copyP95Ms)).append("\n")
+        append("      \"copyP95Ms\": ").append(number(w.copyP95Ms)).append(",\n")
+        append("      \"meshCopyMedianMs\": ").append(number(w.meshCopyMedianMs)).append(",\n")
+        append("      \"meshCopyP95Ms\": ").append(number(w.meshCopyP95Ms)).append("\n")
         append("    }\n")
         append("  }\n")
         append("}\n")
@@ -146,8 +211,46 @@ object DeviceValidationReport {
      * Captures the current session as a complete report: device facts plus the
      * live performance snapshot, timestamped in UTC.
      */
-    fun capture(facts: DeviceFacts, snapshot: DiagnosticsSnapshot, nowUtcMillis: Long): String =
-        toJson(facts, snapshot, utcTimestamp(nowUtcMillis))
+    fun capture(
+        facts: DeviceFacts,
+        snapshot: DiagnosticsSnapshot,
+        nowUtcMillis: Long,
+        modelFacts: ModelRuntimeFacts? = null,
+    ): String = toJson(facts, snapshot, utcTimestamp(nowUtcMillis), modelFacts)
+
+    /**
+     * The Build 004 evidence block: which vendored models passed their binary
+     * contract on this device and which acceleration the interpreters are
+     * actually using after fallback. `available: false` when the perception
+     * runtime never initialized (nothing honest to report beyond that).
+     */
+    private fun modelBlock(modelFacts: ModelRuntimeFacts?): String = buildString {
+        append("{\n")
+        if (modelFacts == null) {
+            append("    \"available\": false,\n")
+            append("    \"models\": []\n")
+            append("  }")
+            return@buildString
+        }
+        append("    \"available\": true,\n")
+        append("    \"requestedAcceleration\": ")
+            .append(quote(modelFacts.requestedAcceleration.name)).append(",\n")
+        append("    \"models\": [\n")
+        modelFacts.models.forEachIndexed { index, model ->
+            append("      {\n")
+            append("        \"name\": ").append(quote(model.name)).append(",\n")
+            append("        \"assetPath\": ").append(quote(model.assetPath)).append(",\n")
+            append("        \"sha256\": ").append(quote(model.sha256)).append(",\n")
+            append("        \"contractVerified\": ").append(model.contractVerified).append(",\n")
+            append("        \"effectiveAcceleration\": ")
+                .append(quote(model.effectiveAcceleration.name)).append("\n")
+            append("      }")
+            if (index != modelFacts.models.lastIndex) append(",")
+            append("\n")
+        }
+        append("    ]\n")
+        append("  }")
+    }
 
     /** Escapes a string for inclusion as a JSON string value. */
     fun escape(value: String): String = buildString {
@@ -214,6 +317,6 @@ object DeviceValidationReport {
         return format.format(Date(epochMillis))
     }
 
-    const val SCHEMA = "callmelive-device-report/1"
+    const val SCHEMA = "callmelive-device-report/2"
     private const val DIR_NAME = "validation"
 }

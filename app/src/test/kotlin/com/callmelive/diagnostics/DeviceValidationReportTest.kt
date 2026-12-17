@@ -3,8 +3,12 @@ package com.callmelive.diagnostics
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.callmelive.BuildConfig
 import com.callmelive.performance.PerformanceMonitor
 import com.callmelive.performance.WarpStage
+import com.callmelive.runtime.AccelerationMode
+import com.callmelive.runtime.ModelRuntimeFact
+import com.callmelive.runtime.ModelRuntimeFacts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,12 +50,35 @@ class DeviceValidationReportTest {
         monitor.onWarpStage(WarpStage.MASK, 2_600_000L)
         monitor.onWarpStage(WarpStage.MASK, 4_250_000L)
         monitor.onWarpStage(WarpStage.COPY, 900_000L)
+        monitor.onWarpStage(WarpStage.MESH_COPY, 180_000L)
+        monitor.onGateSkipLevel(1)
         monitor.onPerceptionStatus("active")
         monitor.onPerceptionConfidence(0.92f)
         monitor.onFaceLost()
         monitor.onFaceRecovered()
         return monitor
     }
+
+    /** Stand-in model evidence as a real perceiver would report it. */
+    private fun modelFacts() = ModelRuntimeFacts(
+        requestedAcceleration = AccelerationMode.NNAPI,
+        models = listOf(
+            ModelRuntimeFact(
+                name = "face_detection_short_range",
+                assetPath = "models/face_detection_short_range.tflite",
+                sha256 = "3bc182eb9f33925d9e58b5c8d59308a760f4adea8f282370e428c51212c26633",
+                contractVerified = true,
+                effectiveAcceleration = AccelerationMode.CPU,
+            ),
+            ModelRuntimeFact(
+                name = "face_landmark",
+                assetPath = "models/face_landmark.tflite",
+                sha256 = "bf9da5a4b78c47d3a92112269a36cb93332d9622f3f1de1eec1b77309284d02f",
+                contractVerified = true,
+                effectiveAcceleration = AccelerationMode.NNAPI,
+            ),
+        ),
+    )
 
     private fun reportJson(): String {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -61,7 +88,7 @@ class DeviceValidationReportTest {
                 availMem = 2L * 1024L * 1024L * 1024L
             },
         )
-        val collector = DiagnosticsCollector(context, exercisedMonitor())
+        val collector = DiagnosticsCollector(context, exercisedMonitor(), modelFactsProvider = { modelFacts() })
         return collector.validationReportJson(1_700_000_000_000L)
     }
 
@@ -82,6 +109,13 @@ class DeviceValidationReportTest {
         assertTrue(device.getInt("displayWidthPx") > 0)
         assertTrue(device.getInt("displayHeightPx") > 0)
         assertTrue(device.getInt("densityDpi") > 0)
+
+        // BUILD 004 qualification metadata.
+        assertTrue(device.getDouble("refreshRateHz") >= 0.0)
+        assertTrue(device.getString("glEsVersion").isNotEmpty())
+        assertEquals(6144L, device.getLong("totalRamMb"))
+        assertEquals(BuildConfig.VERSION_NAME, device.getString("appVersion"))
+        assertEquals(BuildConfig.GIT_COMMIT, device.getString("gitCommit"))
 
         val memory = report.getJSONObject("memory")
         assertEquals(6144L, memory.getLong("totalMb"))
@@ -142,6 +176,69 @@ class DeviceValidationReportTest {
             warp.getDouble("maskP95Ms"),
             0.005,
         )
+
+        // BUILD 004: full-pipeline percentiles and thermal status.
+        assertEquals(
+            snapshot.performance.pipelineMedianMs,
+            performance.getDouble("pipelineMedianMs"),
+            0.005,
+        )
+        assertEquals(
+            snapshot.performance.pipelineP95Ms,
+            performance.getDouble("pipelineP95Ms"),
+            0.005,
+        )
+        assertEquals(snapshot.performance.thermalStatus, performance.getInt("thermalStatus"))
+        assertEquals("unknown", performance.getString("thermalStatusName"))
+
+        // BUILD 004: session, sample count, gate backpressure, mesh-copy timing.
+        assertEquals(
+            snapshot.performance.pipelineSampleCount,
+            performance.getInt("pipelineSampleCount"),
+        )
+        assertTrue(performance.getDouble("sessionSeconds") >= 0.0)
+        assertEquals(1, performance.getInt("gateSkipLevel"))
+        assertEquals(
+            snapshot.performance.warp.meshCopyMedianMs,
+            performance.getJSONObject("warp").getDouble("meshCopyMedianMs"),
+            0.005,
+        )
+    }
+
+    @Test
+    fun `model block carries verified runtime facts`() {
+        val model = JSONObject(reportJson()).getJSONObject("model")
+
+        assertTrue(model.getBoolean("available"))
+        assertEquals("NNAPI", model.getString("requestedAcceleration"))
+
+        val models = model.getJSONArray("models")
+        assertEquals(2, models.length())
+
+        val detection = models.getJSONObject(0)
+        assertEquals("face_detection_short_range", detection.getString("name"))
+        assertEquals(
+            "3bc182eb9f33925d9e58b5c8d59308a760f4adea8f282370e428c51212c26633",
+            detection.getString("sha256"),
+        )
+        assertTrue(detection.getBoolean("contractVerified"))
+        assertEquals("CPU", detection.getString("effectiveAcceleration"))
+
+        val mesh = models.getJSONObject(1)
+        assertEquals("face_landmark", mesh.getString("name"))
+        assertTrue(mesh.getBoolean("contractVerified"))
+        assertEquals("NNAPI", mesh.getString("effectiveAcceleration"))
+    }
+
+    @Test
+    fun `model block reports unavailable when the runtime never initialized`() {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        Shadows.shadowOf(activityManager).setMemoryInfo(ActivityManager.MemoryInfo())
+        val collector = DiagnosticsCollector(context, exercisedMonitor())
+        val model = JSONObject(collector.validationReportJson(1_700_000_000_000L)).getJSONObject("model")
+
+        assertFalse(model.getBoolean("available"))
+        assertEquals(0, model.getJSONArray("models").length())
     }
 
     @Test

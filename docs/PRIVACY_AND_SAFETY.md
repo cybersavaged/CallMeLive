@@ -37,6 +37,37 @@ face-recognition or identification function exists. Any future change to that
 stance requires a documented decision in `docs/DECISIONS/` and a user-facing
 disclosure.
 
+## Offline guarantee re-verification (BUILD 004)
+
+Re-audited in Build 004 Phase 7 by a full-source scan:
+
+- **Manifest**: the only declared permission remains `CAMERA`. The
+  `no INTERNET permission` invariant is unchanged and OS-enforced — no code
+  path in the app can open a network socket.
+- **Source scan**: no `HttpURLConnection`, `OkHttp`, `Retrofit`, raw
+  `Socket`, or any URL-fetch code exists anywhere under `app/src/main/kotlin`.
+  Model inference is fed exclusively from bundled assets via
+  `AssetManager` (verified digests at creation — see ADR 0017).
+- **Disk writes**: exactly one write path exists —
+  `DeviceValidationReport.save()`, which writes a JSON report to the
+  app-specific external files directory (`Android/data/<pkg>/files/validation/`,
+  `adb pull` retrievable, user-triggered). The report contains device
+  identifiers, performance counters, model digests, and acceleration/thermal
+  status only — never frames, landmarks, coordinates, or embeddings.
+- **New Build 004 instrumentation** (`ThermalPolicy`, acceleration mode,
+  model contract facts, pipeline percentiles) adds counters and enum names to
+  that same JSON schema — all non-biometric descriptive values.
+
+## Identity transformation consent safeguards (standing requirement)
+
+No identity-based transformation is enabled in any build to date. Before one
+ships, the five safeguards recorded in
+[TRANSFORMATION_MODEL_RESEARCH.md §3](TRANSFORMATION_MODEL_RESEARCH.md) are
+mandatory: explicit revocable consent for both the live subject and the
+source identity; user-owned inputs only (no bundled public-figure templates);
+no identity/template persistence; clearly labeled output with a documented
+public-figure refusal path; opt-out fidelity with full state clearing.
+
 ## Recording/streaming (future builds)
 
 Recording and streaming will be designed around explicit per-session user

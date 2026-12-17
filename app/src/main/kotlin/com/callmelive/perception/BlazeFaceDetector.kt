@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import com.callmelive.runtime.AccelerationMode
 import com.callmelive.runtime.LiteRtModelRunner
+import com.callmelive.runtime.ModelContract
 
 /**
  * BlazeFace short-range face detector over LiteRT.
@@ -24,6 +26,19 @@ class BlazeFaceDetector private constructor(
     private val runner: LiteRtModelRunner,
     private val anchors: List<SsdAnchors.Anchor>,
 ) : AutoCloseable {
+
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0016). */
+    val effectiveAcceleration: AccelerationMode
+        get() = runner.effectiveMode
+
+    /** Provenance digest of the vendored model this instance was created from. */
+    val modelSha256: String = MODEL_SHA256
+
+    /**
+     * True by construction: [create] refuses to return an instance whose model
+     * binary or tensor contract failed [ModelContract.violation].
+     */
+    val contractVerified: Boolean = true
 
     private val boxTensorIndex = boxTensorIndex(runner)
     private val scoreTensorIndex = if (boxTensorIndex == 0) 1 else 0
@@ -117,9 +132,20 @@ class BlazeFaceDetector private constructor(
     }
 
     companion object {
+        private const val TAG = "BlazeFaceDetector"
+
         private const val GRAY_BACKGROUND = -0x7f7f80 // (128,128,128): tensor value 0.0 = padding
 
         const val MODEL_ASSET_PATH = "models/face_detection_short_range.tflite"
+
+        /**
+         * Provenance pin (docs/MODEL_LICENSE_REGISTER.md): vendored from
+         * google/mediapipe @ 139237092fedef164a17840aceb4e628244f8173.
+         */
+        const val MODEL_SHA256 = "3bc182eb9f33925d9e58b5c8d59308a760f4adea8f282370e428c51212c26633"
+
+        /** Model input contract, verified on device at creation time. */
+        val EXPECTED_INPUT_SHAPE = intArrayOf(1, 128, 128, 3)
 
         private fun boxTensorIndex(runner: LiteRtModelRunner): Int {
             for (i in 0 until runner.outputCount) {
@@ -128,10 +154,31 @@ class BlazeFaceDetector private constructor(
             return 0
         }
 
-        fun create(context: Context, numThreads: Int = 4): BlazeFaceDetector? {
+        fun create(
+            context: Context,
+            numThreads: Int = 4,
+            acceleration: AccelerationMode = AccelerationMode.CPU,
+        ): BlazeFaceDetector? {
             val mapped = LiteRtModelRunner.loadMappedAsset(MODEL_ASSET_PATH, context) ?: return null
             return try {
-                val runner = LiteRtModelRunner(mapped, numThreads)
+                val runner = LiteRtModelRunner(mapped, numThreads, acceleration)
+                val violation = ModelContract.violation(
+                    mapped,
+                    runner,
+                    ModelContract.Expectation(
+                        sha256 = MODEL_SHA256,
+                        inputShape = EXPECTED_INPUT_SHAPE,
+                        requiredOutputShapes = listOf(
+                            intArrayOf(1, SsdAnchors.NUM_BOXES, DetectionDecoder.NUM_COORDS),
+                            intArrayOf(1, SsdAnchors.NUM_BOXES, 1),
+                        ),
+                    ),
+                )
+                if (violation != null) {
+                    android.util.Log.w(TAG, "Detector model contract violated: $violation")
+                    runner.close()
+                    return null
+                }
                 BlazeFaceDetector(runner, SsdAnchors.generate())
             } catch (t: Throwable) {
                 null

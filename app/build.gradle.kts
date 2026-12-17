@@ -3,6 +3,14 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+// Short commit SHA embedded in BuildConfig so every device-validation report
+// can cite the exact build it came from. "unknown" when building outside a
+// git checkout (e.g. from a source tarball).
+val gitCommit: String = runCatching {
+    providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }
+        .standardOutput.asText.get().trim()
+}.getOrDefault("unknown")
+
 android {
     namespace = "com.callmelive"
     compileSdk = 35
@@ -11,8 +19,9 @@ android {
         applicationId = "com.callmelive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-build001"
+        versionCode = 4
+        versionName = "0.4.0-build004"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
     buildTypes {
@@ -33,6 +42,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     compileOptions {

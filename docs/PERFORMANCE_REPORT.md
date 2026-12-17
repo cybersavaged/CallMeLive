@@ -1,9 +1,73 @@
-# CallMeLive — Performance Report (Build 003.2)
+# CallMeLive — Performance Report (Build 003.2, instrumentation addendum 004)
 
 ## Reporting rules
 
 No number in this document is invented. Every result cites where it was measured.
 Where measurement was impossible, that is stated explicitly.
+
+## Build 004 — end-to-end instrumentation and adaptive response
+
+Build 004 extends the instrumentation so the physical test matrix can produce
+the full metric set, without introducing any unmeasured claim:
+
+- **Full-pipeline percentiles**: `onFrameProcessed` now feeds a dedicated
+  `pipelineLatency` histogram, exposed as `performance.pipelineMedianMs` /
+  `performance.pipelineP95Ms` (report fields `pipelineMedianMs`/`pipelineP95Ms`)
+  — acquisition → pixel conversion → detection → landmarks → alignment →
+  tracking → transformation → compositing, as one p50/p95 pair.
+- **Thermal state**: `CameraEngine` registers a
+  `PowerManager.OnThermalStatusChangedListener` (API 29+; -1/`unknown` on
+  older APIs) and the last status is carried in every snapshot and report
+  (`thermalStatus`, `thermalStatusName`). Battery impact itself still requires
+  the `dumpsys batterystats` procedure (DV-14); no estimate is offered.
+- **Adaptive response**: `ThermalPolicy` maps the status to a skip bias that is
+  a floor on the load-driven skip level of `AdaptiveFrameGate` (ADR 0018) —
+  the pipeline now responds to device capability (load), thermal conditions,
+  and each frame's cost, without ever trading visual correctness for FPS
+  (dropping frames degrades responsiveness, not quality).
+- **Acceleration evidence**: the report's model block records requested vs
+  effective acceleration per model, so NNAPI delegate fallbacks are visible
+  per device instead of assumed.
+- **What remains not measured**: everything on-hardware (see the explicit
+  list below — unchanged by this build; no physical device was attached to
+  any Build 004 environment).
+
+### Build 004 qualification instrumentation (added on the same branch)
+
+- **Session duration**: `PerformanceMonitor` records the first delivered frame
+  on its monotonic clock; `performance.sessionSeconds` (report field
+  `sessionSeconds`) measures the live session without wall-clock reads.
+- **Sample counts**: `performance.pipelineSampleCount` (report
+  `pipelineSampleCount`) states how many samples back the pipeline percentiles.
+  All latency histograms are 120-sample ring buffers, so sample counts are
+  bounded by 120 and the count is reported alongside every percentile read.
+- **Backpressure indicator**: the adaptive gate publishes its effective skip
+  level every frame; `performance.gateSkipLevel` (report `gateSkipLevel`,
+  0 = full rate) distinguishes deliberate load shedding from camera-side drops,
+  which CameraX does not expose (documented limitation, unchanged).
+- **Mesh-copy duration (Build 003.2 fix qualification)**:
+  `GpuWarpRenderer` times its slot-owned mesh vertex-array copy and reports it
+  through the `warp_mesh_copy` warp stage (report
+  `warp.meshCopyMedianMs`/`meshCopyP95Ms`, overlay "MeshCopy"). Distinctions:
+  - **Copy duration** — measured: analyzer-side `System.arraycopy` of the five
+    504-float vertex arrays into slot-owned storage, per submission.
+  - **Memory footprint** — static: 3 pooled slots × 5 × 504 floats ≈ 30 KB
+    once, allocated at pool creation; zero per-frame allocation.
+  - **GPU rendering duration** — **unavailable in-app**: GLES 2.0 provides no
+    accurate CPU-side draw timing and no timer-query support is implemented;
+    substituting an estimate would violate the reporting rules. GPU cost is
+    qualified on hardware via `adb shell dumpsys gfxinfo` (framestats,
+    janky-frame percentiles) per docs/TEST_PLAN.md — recorded as evidence, not
+    as an in-app number.
+- **JVM smoke bound**: `SlotMeshFillTest` asserts the 504-vertex fill median
+  stays far below 1 ms on the JVM (regression bound only — explicitly not a
+  hardware measurement; the on-device truth is the `warp_mesh_copy` histogram).
+- **Build provenance**: the app embeds its version name and the short git
+  commit SHA at build time (`BuildConfig.VERSION_NAME`/`GIT_COMMIT`, resolved
+  from the checkout at configuration time); every report's device block cites
+  them (`appVersion`, `gitCommit`), so evidence is attributable to an exact
+  build. `refreshRateHz`, `glEsVersion` and `totalRamMb` complete the device
+  metadata required by the compatibility matrix.
 
 ## Integration stabilization (Build 003.2)
 
@@ -23,15 +87,33 @@ qualification; no number is claimed here.
 ### CI-verified automated results (GitHub Actions, ubuntu-latest, JDK 17)
 
 All four checks pass on the delivery branch. Reference run:
-[Android CI run 49199941977](https://github.com/cybersavaged/CallMeLive/actions/runs/49199941977)
-(head `b3e3a57`, 2026-12-14):
+[Android CI run 50122380728](https://github.com/cybersavaged/CallMeLive/actions/runs/50122380728)
+(head `0e4e0a4`, Build 004 branch, 2026-12-17):
 
 | Check | Result |
 |---|---|
 | `:app:assembleDebug` | SUCCESS |
 | `:app:assembleRelease` | SUCCESS (minify + resource shrink) |
-| `:app:testDebugUnitTest` | SUCCESS — 66 tests, 0 failures, 0 skipped |
+| `:app:testDebugUnitTest` | SUCCESS — 157 tests, 0 failures, 0 skipped (32 suites) |
 | `:app:lintDebug` | SUCCESS |
+
+Model-binary validation results (Build 004, from the CI test run over the
+real vendored binaries — the only execution environment available):
+
+| Fact | Detection | Mesh |
+|---|---|---|
+| Schema version | 3 | 3 |
+| Input contract | `[1,128,128,3]` float32 | `[1,192,192,3]` float32 |
+| Output contracts | `[1,896,16]` + `[1,896,1]` | `[1,1,1,1404]` + `[1,1,1,1]` |
+| I/O quantization | none declared | none declared |
+| Internal storage | FLOAT16 kernels + INT32 constants | FLOAT32 + INT32 constants |
+| Operator codes | 9 | 6 |
+| Digest pins | both match `MODEL_LICENSE_REGISTER.md` |
+
+(The mesh output shapes were initially assumed to be `[1,1404]`/`[1,1]`;
+parsing the actual binaries corrected them to 4-D — the on-device
+`ModelContract` was aligned before any device ever ran, avoiding a
+guaranteed UNAVAILABLE degradation.)
 
 The unit-test breakdown per suite is in `docs/TEST_PLAN.md`.
 
@@ -68,7 +150,7 @@ test matrix is executed.
 Each metric below has a defined instrument, procedure, and evidence format
 (full details in docs/TEST_PLAN.md "Measurement procedures per metric";
 scenarios in docs/DEVICE_VALIDATION_REPORT.md). Evidence is captured with the
-in-app JSON report (`callmelive-device-report/1`, docs/DECISIONS/0012):
+in-app JSON report (`callmelive-device-report/2` since Build 004; docs/DECISIONS/0012):
 `Save report` → `adb pull .../files/validation/report-*.json`.
 
 | Metric | Instrument | Evidence |
@@ -81,11 +163,11 @@ in-app JSON report (`callmelive-device-report/1`, docs/DECISIONS/0012):
 | Compositing latency | `onWarpStage(COMPOSITE)` (CPU reference) | report `warp.composite{Median,P95}Ms` |
 | Texture upload / slot copy | `onWarpStage(COPY)` | report `warp.copy{Median,P95}Ms` |
 | GL rendering latency | Not timed in-app (GL thread); `adb shell dumpsys gfxinfo` percentiles + janky-frame count | gfxinfo output stored with the session evidence |
-| End-to-end frame latency | Derived estimate: perception total + active warp stages + one display interval | No single counter yet; marked as estimate until a camera-to-display timestamp measurement is added |
+| End-to-end frame latency | Analyzer-thread full pipeline histogram (Build 004: `pipelineLatency` fed by `onFrameProcessed`); display-interval component still derived | report `pipeline{Median,P95}Ms`; camera-to-display timestamp delta remains an estimate until instrumented |
 | p50 / p95 | `LatencyHistogram` (120-sample ring, sorted-copy percentiles) | All `*MedianMs` / `*P95Ms` report fields |
 | Memory | `ActivityManager.MemoryInfo` in-report + `adb shell dumpsys meminfo` | report `memory.*`; meminfo before/after leak scenarios |
 | Battery | `adb shell dumpsys battery` (+ `batterystats` reset/charged diff) | DV-14 marks at 0/1/3/5 min |
-| Thermal | `adb shell dumpsys thermalservice` (API 29+) | DV-14 marks, correlated with FPS to expose throttling |
+| Thermal | In-app `PowerManager` thermal status (API 29+, Build 004) + `adb shell dumpsys thermalservice` | report `thermalStatus`/`thermalStatusName`; DV-14 marks, correlated with FPS to expose throttling |
 
 Methodology rules: one report JSON per checkpoint; ≥ 2-minute sessions (5 for
 battery/thermal); brightness fixed at 50%; conditions recorded in the
@@ -112,6 +194,9 @@ session:
     on hardware)
 - Perception status (`active` / `unavailable` / `idle`), smoothed face
   confidence, face-loss and face-recovery event counts.
+- Build 004 additions: full-pipeline median/p95, last thermal status (+name),
+  and — in the JSON validation report — the verified model-evidence block
+  (per-model digest, contract flag, requested vs effective acceleration).
 
 These are the instruments for the device test matrix; they are honest
 measurements, not simulated ones.
