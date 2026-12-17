@@ -1,4 +1,4 @@
-# CallMeLive — Architecture (BUILD 003)
+# CallMeLive — Architecture (BUILD 003, qualification addendum 003.1)
 
 ## Goals for this build
 
@@ -30,7 +30,7 @@ com.callmelive
 ├── streaming      reserved — no code yet
 ├── performance    FpsMeter, PerformanceMonitor, LatencyHistogram       (extended)
 ├── privacy        CameraPrivacyPolicy runtime guard                    (present)
-└── diagnostics    DiagnosticsCollector + snapshot formatting           (extended)
+└── diagnostics    DiagnosticsCollector, device-validation report export (BUILD 003.1)
 ```
 
 ## Data flow (BUILD 002)
@@ -204,6 +204,16 @@ landmarks, tracking, total), and — since Build 003 — warp stage latencies
 (geometry, mask, composite, copy) as median/p95 over a 120-frame ring buffer,
 perception status, smoothed confidence, and face loss/recovery counts.
 Diagnostics contain **no** image data, coordinates, or biometric information.
+
+Since Build 003.1 the diagnostics layer can also export a **device-validation
+report** (`Save report` button → JSON in the app-private
+`files/validation/` directory, retrieved with `adb pull`;
+docs/DECISIONS/0012): static device facts (manufacturer, model, Android/SDK,
+hardware, SOC on API 31+, ABIs, display geometry, emulator flag) plus the live
+performance snapshot, `schema: callmelive-device-report/1`. The report is the
+evidence format for the physical-device qualification procedure
+(docs/DEVICE_VALIDATION_REPORT.md, docs/DEVICE_COMPATIBILITY_MATRIX.md) and
+carries counters and device identifiers only.
 
 ## Camera engine (docs/DECISIONS/0001)
 

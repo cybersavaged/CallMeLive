@@ -1,4 +1,4 @@
-# CallMeLive — Performance Report (Build 003)
+# CallMeLive — Performance Report (Build 003.1)
 
 ## Reporting rules
 
@@ -35,8 +35,9 @@ no local Gradle invocation was possible. This is not a device test result.
 
 - **On-device inference latency** (detection / landmarks / total): not measured.
   No physical device or emulator was attached to any environment used in this
-  delivery. `docs/TEST_PLAN.md` contains the exact procedure to produce these
-  numbers; the diagnostics overlay already prints median/p95 for every stage.
+  delivery. The Build 003.1 measurement methodology below defines exactly how
+  these numbers are produced; the diagnostics overlay and the JSON validation
+  report print median/p95 for every stage.
 - **Sustained FPS on hardware**: not measured (same reason).
 - **Battery, thermal, CPU/GPU/NPU utilization**: not measured.
 - **Build 003 warp/composite latency on any device**: not measured. The Build
@@ -49,10 +50,39 @@ Any latency/FPS figures for real devices will be appended here with device
 model, Android version, build type, and session conditions when the physical
 test matrix is executed.
 
+## Measurement methodology (Build 003.1)
+
+Each metric below has a defined instrument, procedure, and evidence format
+(full details in docs/TEST_PLAN.md "Measurement procedures per metric";
+scenarios in docs/DEVICE_VALIDATION_REPORT.md). Evidence is captured with the
+in-app JSON report (`callmelive-device-report/1`, docs/DECISIONS/0012):
+`Save report` → `adb pull .../files/validation/report-*.json`.
+
+| Metric | Instrument | Evidence |
+|---|---|---|
+| Actual preview FPS | In-app `FpsMeter` (2 s sliding window) | report `performance.cameraFps`; cross-check `dumpsys gfxinfo framestats` |
+| Frame drops | `PerformanceMonitor.framesDropped` (adaptive-gated frames counted) | report `framesDelivered` / `framesDropped` |
+| Face perception latency | `PerformanceMonitor` perception histograms | report `perception.{detection,landmark,tracking,total}{Median,P95}Ms` |
+| Warp geometry latency | `onWarpStage(GEOMETRY)` | report `warp.geometry{Median,P95}Ms` |
+| Mask generation latency | `onWarpStage(MASK)` | report `warp.mask{Median,P95}Ms` |
+| Compositing latency | `onWarpStage(COMPOSITE)` (CPU reference) | report `warp.composite{Median,P95}Ms` |
+| Texture upload / slot copy | `onWarpStage(COPY)` | report `warp.copy{Median,P95}Ms` |
+| GL rendering latency | Not timed in-app (GL thread); `adb shell dumpsys gfxinfo` percentiles + janky-frame count | gfxinfo output stored with the session evidence |
+| End-to-end frame latency | Derived estimate: perception total + active warp stages + one display interval | No single counter yet; marked as estimate until a camera-to-display timestamp measurement is added |
+| p50 / p95 | `LatencyHistogram` (120-sample ring, sorted-copy percentiles) | All `*MedianMs` / `*P95Ms` report fields |
+| Memory | `ActivityManager.MemoryInfo` in-report + `adb shell dumpsys meminfo` | report `memory.*`; meminfo before/after leak scenarios |
+| Battery | `adb shell dumpsys battery` (+ `batterystats` reset/charged diff) | DV-14 marks at 0/1/3/5 min |
+| Thermal | `adb shell dumpsys thermalservice` (API 29+) | DV-14 marks, correlated with FPS to expose throttling |
+
+Methodology rules: one report JSON per checkpoint; ≥ 2-minute sessions (5 for
+battery/thermal); brightness fixed at 50%; conditions recorded in the
+execution log; emulator reports never recorded as device results.
+
 ## In-app measurements available today
 
-The diagnostics system (rendered in the debug overlay, usable on any device)
-now reports, per session:
+The diagnostics system (rendered in the debug overlay, exportable as JSON via
+the `Save report` button — docs/DEVICE_VALIDATION_REPORT.md) reports, per
+session:
 
 - Camera FPS (2 s sliding window), frames delivered/dropped (gated frames count
   as dropped), average/max pipeline processing time, camera init time.
