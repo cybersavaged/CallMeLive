@@ -1,4 +1,4 @@
-# 0015 — Thermal-adaptive frame gating
+# 0018 — Thermal-adaptive frame gating
 
 Date: 2026-12-17 · Status: Accepted · Build: 004
 

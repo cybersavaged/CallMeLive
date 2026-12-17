@@ -15,7 +15,7 @@ import com.callmelive.performance.ThermalPolicy
  * sustained window and falls back only after comfortable headroom, so the
  * behavior is stable instead of oscillating frame to frame.
  *
- * Thermal bias (docs/DECISIONS/0015-thermal-adaptive-policy.md): the device
+ * Thermal bias (docs/DECISIONS/0018-thermal-adaptive-policy.md): the device
  * thermal state can only *tighten* the effective skip level; it never loosens
  * a load-driven decision.
  */

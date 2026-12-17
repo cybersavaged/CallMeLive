@@ -11,7 +11,7 @@ package com.callmelive.runtime
  *   contract passed [ModelContract.violation] at creation time.
  * - [ModelRuntimeFact.effectiveAcceleration] reports the acceleration the
  *   interpreter is genuinely using after creation-time fallback
- *   (see docs/DECISIONS/0013-acceleration-policy.md).
+ *   (see docs/DECISIONS/0016-acceleration-policy.md).
  *
  * Facts are descriptive identifiers only (asset paths, digest hex,
  * enum names) — never biometric data (docs/PRIVACY_AND_SAFETY.md).

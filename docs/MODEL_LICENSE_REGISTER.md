@@ -65,6 +65,20 @@ License and redistribution analysis (models and geometry assets):
 | ML Kit Face Detection | Requires Google Play services at runtime — conflicts with the guaranteed-offline, no-network product stance. |
 | android.media.FaceDetector | No landmarks, RGB-only, legacy — insufficient for the landmark and alignment requirements. |
 
+## Transformation models evaluated and NOT integrated (Build 004)
+
+Full assessment in [TRANSFORMATION_MODEL_RESEARCH.md](TRANSFORMATION_MODEL_RESEARCH.md).
+None of the following may be vendored or fetched without revisiting this register.
+
+| Candidate | License finding (verified December 2026) | Decision |
+|---|---|---|
+| LivePortrait (KlingAIResearch/KwaiVGI, Kuaishou) | Code + weights MIT per repository LICENSE, but the same LICENSE states InsightFace models are non-commercial-research-only and are pulled by the standard download; commercial weight use not explicitly confirmed by maintainers (unresolved issues #548/#579). Third-party MNN mobile conversions exist (feasibility evidence only, not a licensed distribution). | Monitor; prototype only after weight-license confirmation and InsightFace replacement by our own Apache-2.0 perception stack |
+| InsightFace `inswapper_128.onnx` (and buffalo_l detection models) | Pretrained weights non-commercial academic research only; MIT covers code, not weights. Maintainer statement (insightface#2469): commercial authorization only via their paid service. Training-data lineage (MS1MV/Glint360K/WebFace42M) research-restricted. | **Excluded** — no integration, no research vendoring |
+| DeepFaceLab | Desktop-GPU training toolchain; released models/datasets unclear-to-restrictive terms; consent posture incompatible. | **Excluded** |
+| FOMM / TPSM reenactment | Code permissive; canonical weights trained on VoxCeleb (academic-research restriction); community re-trains have unverifiable provenance. | Not integrable as published |
+| 3DMM / Gaussian-splatting avatars | Per-identity desktop optimization; real-time on-device constraints unmet by public implementations; consent issues for third-party identity capture. | Monitor only |
+| Blendshape/rig expression transfer | No third-party model required; derives entirely from the already-registered Apache-2.0 mesh model. | **Recommended Build 005 path** (not yet implemented) |
+
 ## Update protocol
 
 1. Verify license of the exact artifact (not just the project).

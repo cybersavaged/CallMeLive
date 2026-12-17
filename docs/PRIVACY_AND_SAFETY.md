@@ -47,7 +47,7 @@ Re-audited in Build 004 Phase 7 by a full-source scan:
 - **Source scan**: no `HttpURLConnection`, `OkHttp`, `Retrofit`, raw
   `Socket`, or any URL-fetch code exists anywhere under `app/src/main/kotlin`.
   Model inference is fed exclusively from bundled assets via
-  `AssetManager` (verified digests at creation — see ADR 0014).
+  `AssetManager` (verified digests at creation — see ADR 0017).
 - **Disk writes**: exactly one write path exists —
   `DeviceValidationReport.save()`, which writes a JSON report to the
   app-specific external files directory (`Android/data/<pkg>/files/validation/`,

@@ -1,9 +1,36 @@
-# CallMeLive — Performance Report (Build 003.2)
+# CallMeLive — Performance Report (Build 003.2, instrumentation addendum 004)
 
 ## Reporting rules
 
 No number in this document is invented. Every result cites where it was measured.
 Where measurement was impossible, that is stated explicitly.
+
+## Build 004 — end-to-end instrumentation and adaptive response
+
+Build 004 extends the instrumentation so the physical test matrix can produce
+the full metric set, without introducing any unmeasured claim:
+
+- **Full-pipeline percentiles**: `onFrameProcessed` now feeds a dedicated
+  `pipelineLatency` histogram, exposed as `performance.pipelineMedianMs` /
+  `performance.pipelineP95Ms` (report fields `pipelineMedianMs`/`pipelineP95Ms`)
+  — acquisition → pixel conversion → detection → landmarks → alignment →
+  tracking → transformation → compositing, as one p50/p95 pair.
+- **Thermal state**: `CameraEngine` registers a
+  `PowerManager.OnThermalStatusChangedListener` (API 29+; -1/`unknown` on
+  older APIs) and the last status is carried in every snapshot and report
+  (`thermalStatus`, `thermalStatusName`). Battery impact itself still requires
+  the `dumpsys batterystats` procedure (DV-14); no estimate is offered.
+- **Adaptive response**: `ThermalPolicy` maps the status to a skip bias that is
+  a floor on the load-driven skip level of `AdaptiveFrameGate` (ADR 0018) —
+  the pipeline now responds to device capability (load), thermal conditions,
+  and each frame's cost, without ever trading visual correctness for FPS
+  (dropping frames degrades responsiveness, not quality).
+- **Acceleration evidence**: the report's model block records requested vs
+  effective acceleration per model, so NNAPI delegate fallbacks are visible
+  per device instead of assumed.
+- **What remains not measured**: everything on-hardware (see the explicit
+  list below — unchanged by this build; no physical device was attached to
+  any Build 004 environment).
 
 ## Integration stabilization (Build 003.2)
 
@@ -68,7 +95,7 @@ test matrix is executed.
 Each metric below has a defined instrument, procedure, and evidence format
 (full details in docs/TEST_PLAN.md "Measurement procedures per metric";
 scenarios in docs/DEVICE_VALIDATION_REPORT.md). Evidence is captured with the
-in-app JSON report (`callmelive-device-report/1`, docs/DECISIONS/0012):
+in-app JSON report (`callmelive-device-report/2` since Build 004; docs/DECISIONS/0012):
 `Save report` → `adb pull .../files/validation/report-*.json`.
 
 | Metric | Instrument | Evidence |
@@ -81,11 +108,11 @@ in-app JSON report (`callmelive-device-report/1`, docs/DECISIONS/0012):
 | Compositing latency | `onWarpStage(COMPOSITE)` (CPU reference) | report `warp.composite{Median,P95}Ms` |
 | Texture upload / slot copy | `onWarpStage(COPY)` | report `warp.copy{Median,P95}Ms` |
 | GL rendering latency | Not timed in-app (GL thread); `adb shell dumpsys gfxinfo` percentiles + janky-frame count | gfxinfo output stored with the session evidence |
-| End-to-end frame latency | Derived estimate: perception total + active warp stages + one display interval | No single counter yet; marked as estimate until a camera-to-display timestamp measurement is added |
+| End-to-end frame latency | Analyzer-thread full pipeline histogram (Build 004: `pipelineLatency` fed by `onFrameProcessed`); display-interval component still derived | report `pipeline{Median,P95}Ms`; camera-to-display timestamp delta remains an estimate until instrumented |
 | p50 / p95 | `LatencyHistogram` (120-sample ring, sorted-copy percentiles) | All `*MedianMs` / `*P95Ms` report fields |
 | Memory | `ActivityManager.MemoryInfo` in-report + `adb shell dumpsys meminfo` | report `memory.*`; meminfo before/after leak scenarios |
 | Battery | `adb shell dumpsys battery` (+ `batterystats` reset/charged diff) | DV-14 marks at 0/1/3/5 min |
-| Thermal | `adb shell dumpsys thermalservice` (API 29+) | DV-14 marks, correlated with FPS to expose throttling |
+| Thermal | In-app `PowerManager` thermal status (API 29+, Build 004) + `adb shell dumpsys thermalservice` | report `thermalStatus`/`thermalStatusName`; DV-14 marks, correlated with FPS to expose throttling |
 
 Methodology rules: one report JSON per checkpoint; ≥ 2-minute sessions (5 for
 battery/thermal); brightness fixed at 50%; conditions recorded in the
@@ -112,6 +139,9 @@ session:
     on hardware)
 - Perception status (`active` / `unavailable` / `idle`), smoothed face
   confidence, face-loss and face-recovery event counts.
+- Build 004 additions: full-pipeline median/p95, last thermal status (+name),
+  and — in the JSON validation report — the verified model-evidence block
+  (per-model digest, contract flag, requested vs effective acceleration).
 
 These are the instruments for the device test matrix; they are honest
 measurements, not simulated ones.

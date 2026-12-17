@@ -4,7 +4,7 @@ package com.callmelive.performance
  * Maps Android thermal status to a frame-drop bias for
  * [com.callmelive.camera.AdaptiveFrameGate].
  *
- * Policy (docs/DECISIONS/0015-thermal-adaptive-policy.md): the load-based gate
+ * Policy (docs/DECISIONS/0018-thermal-adaptive-policy.md): the load-based gate
  * remains the primary control; thermal state can only *tighten* the skip
  * level, never loosen it. Visual correctness is never traded for FPS —
  * dropping frames degrades responsiveness, not quality.

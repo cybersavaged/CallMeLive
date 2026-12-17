@@ -38,7 +38,7 @@ enum class AccelerationMode {
  * runtime (ONNX Runtime Mobile, ExecuTorch) can replace it without touching
  * perception code.
  *
- * Acceleration policy (docs/DECISIONS/0013-acceleration-policy.md): a
+ * Acceleration policy (docs/DECISIONS/0016-acceleration-policy.md): a
  * requested hardware delegate is only used when it initializes cleanly;
  * any inference failure under the delegate permanently downgrades the runner
  * to CPU and rethrows the original error so the perceiver's per-frame error

@@ -1,4 +1,4 @@
-# CallMeLive — Architecture (BUILD 003, qualification addendum 003.1)
+# CallMeLive — Architecture (BUILD 003, addenda 003.1–003.2, validation addendum 004)
 
 ## Goals for this build
 
@@ -9,6 +9,39 @@ time, fully offline **face warp & compositing engine** (first effect: face
 width) layered behind the existing `FaceTransformer` contract, with a GPU
 renderer integrated into the visible preview and a deterministic CPU reference
 rasterizer for correctness testing.
+
+Build 004 adds the validation/qualification layer on top without changing the
+architecture: verified model-binary contracts at runtime, an opt-in hardware-
+acceleration seam with a guaranteed CPU fallback (ADR 0016), thermal-adaptive
+frame gating (ADR 0018), geometrically consistent primary-face selection in
+the tracker, full-pipeline p50/p95 instrumentation, and a richer
+machine-readable device-validation report (schema v2).
+
+## Model validation & acceleration (Build 004)
+
+- **Model contract checks** (docs/DECISIONS/0017): at perception creation
+  time, each vendored `.tflite` binary is digest-verified against its pinned
+  SHA-256 (`BlazeFaceDetector.MODEL_SHA256`, `FaceMeshLandmarker.MODEL_SHA256`)
+  and its interpreter tensor shapes/dtypes are checked against the expected
+  input/output contract. A violation closes the runner and degrades perception
+  to UNAVAILABLE — a wrong or corrupted binary can never silently produce
+  garbage detections. CI additionally parses the raw flatbuffers
+  (`TfLiteModelInspector`, `ModelBinaryValidationTest`), so schema version,
+  tensor shapes, quantization and operator codes are structurally asserted
+  against the real vendored bytes, not against mock artifacts.
+- **Acceleration seam** (docs/DECISIONS/0016): `LiteRtModelRunner` accepts an
+  `AccelerationMode` (CPU default, NNAPI on API 27+). A delegate that fails at
+  init falls back to CPU; a delegate that fails **during inference** is
+  permanently torn down, the runner downgrades to CPU for the rest of the
+  session, and the error is rethrown into the perceiver's existing per-frame
+  error handling. GPU delegates remain deliberately unimplemented until
+  measured on the device matrix. The actual mode in use is exposed as
+  `effectiveMode` and recorded in the device-validation report.
+- **Thermal gating** (docs/DECISIONS/0018): `CameraEngine` registers a
+  `PowerManager.OnThermalStatusChangedListener` (API 29+) for its lifetime;
+  `ThermalPolicy` maps the status to a skip bias that acts as a **floor** on
+  the load-driven skip level in `AdaptiveFrameGate` (thermal can tighten the
+  gate, never loosen it). The last observed status is recorded in the report.
 
 ## Module layout
 
@@ -186,7 +219,7 @@ FaceTracker         identity, EMA smoothing, IoU+distance matching, jump gating,
 | Face detection model | `BlazeFaceDetector` (self-contained) | replace class, same output type |
 | Landmark model | `FaceMeshLandmarker` | replace class, same output type |
 | Inference runtime | `LiteRtModelRunner` | ONNX Runtime / ExecuTorch drop-in |
-| Hardware acceleration | interpreter options inside the runner | delegate change only |
+| Hardware acceleration | `AccelerationMode` (CPU / NNAPI) inside the runner | delegate change only; CPU fallback guaranteed (ADR 0016) |
 | Tracking | `FaceTracker` (pure Kotlin) | replaceable without touching models |
 | Warp effect | `FaceWarpEffect` | add an implementation, select by id |
 | Warp renderer | `WarpRenderer` (`GpuWarpRenderer` today) | full GL camera pipeline drop-in |
@@ -203,14 +236,21 @@ pipeline time, camera init time, perception stage latencies (detection,
 landmarks, tracking, total), and — since Build 003 — warp stage latencies
 (geometry, mask, composite, copy) as median/p95 over a 120-frame ring buffer,
 perception status, smoothed confidence, and face loss/recovery counts.
-Diagnostics contain **no** image data, coordinates, or biometric information.
+Since Build 004 it also records the **full-pipeline p50/p95**
+(`PerformanceSnapshot.pipelineMedianMs/pipelineP95Ms`) and the last observed
+thermal status. Diagnostics contain **no** image data, coordinates, or
+biometric information.
 
 Since Build 003.1 the diagnostics layer can also export a **device-validation
 report** (`Save report` button → JSON in the app-private
 `files/validation/` directory, retrieved with `adb pull`;
 docs/DECISIONS/0012): static device facts (manufacturer, model, Android/SDK,
 hardware, SOC on API 31+, ABIs, display geometry, emulator flag) plus the live
-performance snapshot, `schema: callmelive-device-report/1`. The report is the
+performance snapshot, `schema: callmelive-device-report/1`. Since Build 004
+the report is `callmelive-device-report/2` and additionally carries a verified
+model-evidence block (per-model digest, contract status, requested vs
+effective acceleration) plus full-pipeline percentiles and thermal status.
+The report is the
 evidence format for the physical-device qualification procedure
 (docs/DEVICE_VALIDATION_REPORT.md, docs/DEVICE_COMPATIBILITY_MATRIX.md) and
 carries counters and device identifiers only.
@@ -302,9 +342,11 @@ build; everything else passed the audit unchanged.
 
 `AdaptiveFrameGate` (camera package) drops analyzer frames when the measured
 pipeline average exceeds the 33 ms budget (skip 1-in-2, then 1-in-3), with
-hysteresis. Gating decisions and drops are visible in diagnostics. Real
-on-device FPS behavior is pending the physical test matrix
-(`docs/PERFORMANCE_REPORT.md`).
+hysteresis. Since Build 004 (docs/DECISIONS/0018) a thermal skip bias derived
+from `PowerManager` thermal status (API 29+) acts as a floor on that skip
+level: thermal state can tighten gating, never loosen it. Gating decisions and
+drops are visible in diagnostics. Real on-device FPS behavior is pending the
+physical test matrix (`docs/PERFORMANCE_REPORT.md`).
 
 ## Dependencies
 

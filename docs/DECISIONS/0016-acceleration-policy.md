@@ -1,4 +1,4 @@
-# 0013 — Acceleration policy: opt-in delegates with guaranteed CPU fallback
+# 0016 — Acceleration policy: opt-in delegates with guaranteed CPU fallback
 
 Date: 2026-12-17 · Status: Accepted · Build: 004
 

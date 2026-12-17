@@ -12,8 +12,10 @@ automated / emulator / physical-device separation).
 Each executed scenario produces a JSON evidence file (`Save report` button →
 `adb pull /sdcard/Android/data/com.callmelive.debug/files/validation/`),
 which contains everything this matrix asks for: model, Android version,
-SDK, hardware/SOC identifiers, ABIs, display geometry, and the full
-performance snapshot at capture time. GPU model is recorded manually when
+SDK, hardware/SOC identifiers, ABIs, display geometry, the full
+performance snapshot (including full-pipeline p50/p95 and thermal status) at
+capture time, and the verified model-evidence block (digests, contract flags,
+requested vs effective acceleration per model). GPU model is recorded manually when
 `Build.SOC_MODEL`/`Build.HARDWARE` does not identify it (e.g. via
 `adb shell dumpsys SurfaceFlinger | grep GLES`).
 
@@ -24,7 +26,7 @@ performance snapshot at capture time. GPU model is recorded manually when
 | Android version | API 26 (Android 8.0) | `minSdk` in `app/build.gradle.kts` |
 | Camera | any rear- or front-facing camera (`android.hardware.camera.any`) | manifest |
 | GPU | OpenGL ES 2.0 | `GpuWarpRenderer` (GL ES 2.0 shaders) |
-| Inference | CPU (LiteRT/XNNPACK); no NPU delegate shipped | docs/DECISIONS/0008 |
+| Inference | CPU (LiteRT/XNNPACK) default; NNAPI opt-in on API 27+ with guaranteed CPU fallback | docs/DECISIONS/0008, docs/DECISIONS/0016 |
 | RAM | 2 GB practical floor (graceful-degradation path untested below 3 GB) | pending DV rows |
 
 ## Test matrix (to be executed on hardware)
@@ -45,6 +47,12 @@ performance snapshot at capture time. GPU model is recorded manually when
   ≤ 33 ms and warp+composite ≤ 10 ms (docs/TEST_PLAN.md).
 - **High tier** measures headroom and decides whether a GPU delegate for the
   detector is worth the added complexity.
+- **Build 004 note:** NNAPI acceleration is implemented behind an opt-in
+  `AccelerationMode` with a permanent fallback to CPU on any init- or run-time
+  failure (docs/DECISIONS/0016). No NNAPI-vs-CPU performance claim exists yet;
+  each executed row must record `effectiveAcceleration` from the report, and
+  the CPU/NNAPI comparison is one of the first measurements to take on the
+  mid/high tiers.
 
 ### Device-specific risks to check during execution
 

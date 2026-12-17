@@ -1,4 +1,4 @@
-# 0014 — Model validation strategy: binary contracts now, numeric validation on device
+# 0017 — Model validation strategy: binary contracts now, numeric validation on device
 
 Date: 2026-12-17 · Status: Accepted · Build: 004
 

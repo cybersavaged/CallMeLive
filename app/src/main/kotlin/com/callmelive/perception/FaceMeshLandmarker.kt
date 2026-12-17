@@ -25,7 +25,7 @@ class FaceMeshLandmarker private constructor(
     private val runner: LiteRtModelRunner,
 ) : AutoCloseable {
 
-    /** Acceleration genuinely in use after creation-time fallback (ADR 0013). */
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0016). */
     val effectiveAcceleration: AccelerationMode
         get() = runner.effectiveMode
 

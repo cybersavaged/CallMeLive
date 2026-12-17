@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
  * LiteRT interpreter requires the Android native runtime, so end-to-end
  * numeric validation (reference outputs, tolerances) is an on-device
  * procedure recorded in docs/TEST_PLAN.md and
- * docs/DECISIONS/0013-model-validation-strategy.md.
+ * docs/DECISIONS/0017-model-validation-strategy.md.
  */
 @RunWith(RobolectricTestRunner::class)
 class ModelBinaryValidationTest {

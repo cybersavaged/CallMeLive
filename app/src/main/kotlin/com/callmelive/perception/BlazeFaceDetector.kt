@@ -27,7 +27,7 @@ class BlazeFaceDetector private constructor(
     private val anchors: List<SsdAnchors.Anchor>,
 ) : AutoCloseable {
 
-    /** Acceleration genuinely in use after creation-time fallback (ADR 0013). */
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0016). */
     val effectiveAcceleration: AccelerationMode
         get() = runner.effectiveMode
 
