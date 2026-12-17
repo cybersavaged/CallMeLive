@@ -250,6 +250,13 @@ performance snapshot, `schema: callmelive-device-report/1`. Since Build 004
 the report is `callmelive-device-report/2` and additionally carries a verified
 model-evidence block (per-model digest, contract status, requested vs
 effective acceleration) plus full-pipeline percentiles and thermal status.
+The qualification addendum (docs/DECISIONS/0019) completes the evidence set:
+build provenance (`appVersion`, embedded git commit), device metadata
+(refresh rate, GLES version, total RAM), session duration, pipeline percentile
+sample counts, the adaptive gate's skip level, and the renderer's mesh-copy
+median/p95 (the Build 003.2 slot-ownership copy, timed on the analyzer thread
+via an optional renderer callback). GPU draw time is deliberately not
+estimated in-app — it is qualified on hardware via `dumpsys gfxinfo`.
 The report is the
 evidence format for the physical-device qualification procedure
 (docs/DEVICE_VALIDATION_REPORT.md, docs/DEVICE_COMPATIBILITY_MATRIX.md) and

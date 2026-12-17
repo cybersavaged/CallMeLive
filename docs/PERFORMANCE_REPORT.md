@@ -32,6 +32,43 @@ the full metric set, without introducing any unmeasured claim:
   list below — unchanged by this build; no physical device was attached to
   any Build 004 environment).
 
+### Build 004 qualification instrumentation (added on the same branch)
+
+- **Session duration**: `PerformanceMonitor` records the first delivered frame
+  on its monotonic clock; `performance.sessionSeconds` (report field
+  `sessionSeconds`) measures the live session without wall-clock reads.
+- **Sample counts**: `performance.pipelineSampleCount` (report
+  `pipelineSampleCount`) states how many samples back the pipeline percentiles.
+  All latency histograms are 120-sample ring buffers, so sample counts are
+  bounded by 120 and the count is reported alongside every percentile read.
+- **Backpressure indicator**: the adaptive gate publishes its effective skip
+  level every frame; `performance.gateSkipLevel` (report `gateSkipLevel`,
+  0 = full rate) distinguishes deliberate load shedding from camera-side drops,
+  which CameraX does not expose (documented limitation, unchanged).
+- **Mesh-copy duration (Build 003.2 fix qualification)**:
+  `GpuWarpRenderer` times its slot-owned mesh vertex-array copy and reports it
+  through the `warp_mesh_copy` warp stage (report
+  `warp.meshCopyMedianMs`/`meshCopyP95Ms`, overlay "MeshCopy"). Distinctions:
+  - **Copy duration** — measured: analyzer-side `System.arraycopy` of the five
+    504-float vertex arrays into slot-owned storage, per submission.
+  - **Memory footprint** — static: 3 pooled slots × 5 × 504 floats ≈ 30 KB
+    once, allocated at pool creation; zero per-frame allocation.
+  - **GPU rendering duration** — **unavailable in-app**: GLES 2.0 provides no
+    accurate CPU-side draw timing and no timer-query support is implemented;
+    substituting an estimate would violate the reporting rules. GPU cost is
+    qualified on hardware via `adb shell dumpsys gfxinfo` (framestats,
+    janky-frame percentiles) per docs/TEST_PLAN.md — recorded as evidence, not
+    as an in-app number.
+- **JVM smoke bound**: `SlotMeshFillTest` asserts the 504-vertex fill median
+  stays far below 1 ms on the JVM (regression bound only — explicitly not a
+  hardware measurement; the on-device truth is the `warp_mesh_copy` histogram).
+- **Build provenance**: the app embeds its version name and the short git
+  commit SHA at build time (`BuildConfig.VERSION_NAME`/`GIT_COMMIT`, resolved
+  from the checkout at configuration time); every report's device block cites
+  them (`appVersion`, `gitCommit`), so evidence is attributable to an exact
+  build. `refreshRateHz`, `glEsVersion` and `totalRamMb` complete the device
+  metadata required by the compatibility matrix.
+
 ## Integration stabilization (Build 003.2)
 
 The Build 003.2 integration audit found and fixed one cross-thread defect in

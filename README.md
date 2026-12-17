@@ -14,6 +14,7 @@ leave the phone.
 | 003 | Offline face warp & compositing (face-width effect, GPU preview, CPU reference) | Implemented — device validation pending |
 | 003.1 | Device validation & performance qualification framework (scenario catalog, JSON evidence export, compatibility matrix) | Framework done — physical-device execution pending |
 | 003.2 | Integration stabilization (Builds 001–003.1 merged to `main`, pipeline audit, renderer mesh-ownership fix) | Done — release candidate on `main`, device qualification pending |
+| 004 | Physical-device qualification & performance baseline (model/acceleration/thermal evidence, qualification tooling, DV-17 + T0–T4 procedures) | Implemented — physical-device execution pending |
 
 ## Documentation
 

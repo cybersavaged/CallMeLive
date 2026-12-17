@@ -27,11 +27,14 @@ scenarios, both still PENDING hardware:
 
 The in-app validation report (`Save report` button, `schema:
 callmelive-device-report/2`) records device facts (model, Android/SDK,
-hardware, SOC, ABIs, display), the full performance snapshot (FPS, frame
-drops, perception and warp-stage median/p95 latencies, full-pipeline p50/p95,
-thermal status, memory, face loss/recovery counts), and the verified
-model-evidence block (per-model digest, contract status, requested vs
-effective acceleration) at capture time. Retrieve with:
+hardware, SOC, ABIs, display geometry, **refresh rate, GLES version, total
+RAM, app version, and the git commit the installed build was made from**), the
+full performance snapshot (FPS, frame drops, perception and warp-stage
+median/p95 latencies, full-pipeline p50/p95 **with sample count**, mesh-copy
+median/p95, session duration, adaptive-gate skip level, thermal status,
+memory, face loss/recovery counts), and the verified model-evidence block
+(per-model digest, contract status, requested vs effective acceleration) at
+capture time. Retrieve with:
 
 ```
 adb pull /sdcard/Android/data/com.callmelive.debug/files/validation/ ./evidence/<device>/
@@ -179,6 +182,55 @@ Acceptance: ≤ 1 spurious loss per minute in good light (docs/TEST_PLAN.md).
 2. Verify: no frame data, bitmaps, landmark coordinates, or face geometry in
    the log. The validation report itself must contain counters and device
    identifiers only.
+
+### DV-17 — Extended-session stability — **PENDING**
+
+1. 30-minute continuous front-camera session, warp at 50%, brightness 50%.
+2. Record at 0/10/20/30-minute marks (report JSON each): FPS, pipeline
+   p50/p95 + sample count, gate skip level, mesh-copy median, thermal status,
+   memory available.
+3. Acceptance: no crash/ANR; no monotonic memory growth (meminfo at each mark);
+   any degradation must be explained by recorded thermal status, not a leak.
+
+### Result-record template (every executed scenario uses this)
+
+| Field | Content |
+|---|---|
+| Test identifier | e.g. `DV-06` |
+| Device identifier | `manufacturer model` (+ report `device.gitCommit`) |
+| App commit | report `device.gitCommit` / `device.appVersion` |
+| Test date | date of the session |
+| Procedure | scenario steps as defined here (note any deviation) |
+| Expected result | the scenario's acceptance criteria |
+| Actual result | what was observed (numbers from the report JSON, verbatim) |
+| Evidence reference | pulled report file name(s), screencaps, adb outputs |
+| Status | `pass` / `fail` / `blocked` / `pending` |
+| Known limitations | e.g. sample counts, unavailable metrics, lighting notes |
+
+A scenario without all ten fields filled is not a completed execution.
+
+## Thermal, battery and sustained-load procedures (DV-14, DV-17)
+
+Run each phase as its own session with a report JSON captured at the end
+(and at the intermediate marks below). Record environmental conditions for
+every phase: room temperature (approximate), device surface feel is **not** a
+measurement — only the device-reported `thermalStatus`/`thermalStatusName`
+(API 29+) and, where accessible, `adb shell dumpsys thermalservice` counts as
+data. Surface temperature measured with an IR thermometer, if available, is
+recorded separately and labeled as such.
+
+| Phase | Setup | Record |
+|---|---|---|
+| T0 — Idle baseline | App foregrounded, camera stopped, screen on, 5 min | battery level at start/end, thermal status |
+| T1 — Camera without warp | Front camera, warp disabled, 5 min | FPS, pipeline p50/p95, gate skip level, battery delta, thermal status |
+| T2 — Camera with warp | Same, warp 50%, 5 min | same as T1 + warp-stage and mesh-copy medians |
+| T3 — Sustained warp | Same, 15 min continuous | marks at 5/10/15 min: FPS, thermal status, gate skip level, battery delta |
+| T4 — Extended session | DV-17 protocol (30 min) | marks at 10-min intervals incl. meminfo |
+
+Battery procedure (unchanged from DV-14): device off charger, start ≥ 80%,
+`adb shell dumpsys batterystats --reset` before T1, `--charged` dump after
+each phase; the batterystats diff is the battery evidence, the report JSON the
+performance evidence. No battery/thermal claim without both.
 
 ## Visual quality scenarios (capture-based)
 

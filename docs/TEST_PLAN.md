@@ -102,7 +102,17 @@ deterministic synthetic landmark sets without Android hardware).
   docs/DECISIONS/0018)
 - `DeviceValidationReportTest` (extended) — schema v2: model-evidence block
   (digests, contract flags, requested vs effective acceleration),
-  full-pipeline p50/p95, thermal status/name, unavailable-runtime block
+  full-pipeline p50/p95, thermal status/name, unavailable-runtime block,
+  qualification metadata (refresh rate, GLES version, total RAM, app version,
+  git commit), pipeline sample count, session duration, gate skip level,
+  mesh-copy median
+- `SlotMeshFillTest` (extended) — Build 004 mesh-copy qualification: refill
+  fully overwrites the previously drawn vertex range, and a 200-sample JVM
+  smoke benchmark bounds the 504-vertex copy median far below 1 ms (a
+  regression bound, explicitly not a hardware measurement)
+- `PerformanceMonitorTest` (extended) — session duration on the monotonic
+  clock, pipeline percentile sample counts, gate skip level, `warp_mesh_copy`
+  stage recording
 
 Run: `./gradlew :app:testDebugUnitTest`
 
@@ -143,6 +153,11 @@ Build 004 added 32 tests over the Build 003.2 baseline (125): 6 real-binary
 `ThermalPolicyTest`, 2 `ThermalGateIntegrationTest`, and 8 (from 4)
 `DeviceValidationReportTest` for the schema-v2 evidence block. Per-suite
 counts are in the run's `unit-test-results` artifact.
+
+The qualification-addendum commits on `feature/build004-device-qualification`
+add 6 further tests (4 `PerformanceMonitorTest`, 2 `SlotMeshFillTest`) plus
+extended `DeviceValidationReportTest` assertions; the final counts are cited
+in the Build 004 pull request and `docs/PERFORMANCE_REPORT.md`.
 
 ### Latest automated result (Build 002 reference)
 

@@ -12,10 +12,13 @@ automated / emulator / physical-device separation).
 Each executed scenario produces a JSON evidence file (`Save report` button →
 `adb pull /sdcard/Android/data/com.callmelive.debug/files/validation/`),
 which contains everything this matrix asks for: model, Android version,
-SDK, hardware/SOC identifiers, ABIs, display geometry, the full
-performance snapshot (including full-pipeline p50/p95 and thermal status) at
-capture time, and the verified model-evidence block (digests, contract flags,
-requested vs effective acceleration per model). GPU model is recorded manually when
+SDK, hardware/SOC identifiers, ABIs, display geometry, **display refresh rate,
+GLES version, total RAM, app version, and the git commit the build came
+from**, the full performance snapshot (including full-pipeline p50/p95 with
+sample count, mesh-copy median/p95, session duration, gate skip level, and
+thermal status) at capture time, and the verified model-evidence block
+(digests, contract flags, requested vs effective acceleration per model).
+GPU model is recorded manually when
 `Build.SOC_MODEL`/`Build.HARDWARE` does not identify it (e.g. via
 `adb shell dumpsys SurfaceFlinger | grep GLES`).
 
