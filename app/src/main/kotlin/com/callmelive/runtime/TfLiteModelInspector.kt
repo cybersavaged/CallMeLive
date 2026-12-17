@@ -83,9 +83,11 @@ object TfLiteModelInspector {
         if (version <= 0 || version > 4) {
             invalid("unexpected schema version $version")
         }
-        val operatorCodeCount = reader.vector(root, slot = 1)?.let { reader.vectorLength(it) } ?: 0
+        val operatorCodesVector = reader.vector(root, slot = 1)
+            ?: invalid("model has no operator codes vector")
+        val operatorCodeCount = reader.vectorLength(operatorCodesVector)
         val operatorCodes = (0 until operatorCodeCount).map { index ->
-            val table = reader.vectorTableElement(root, slot = 1, index = index)
+            val table = reader.vectorTableElement(operatorCodesVector, index = index)
             // OperatorCode { deprecated_builtin_code: byte (slot 0),
             //                custom_code: string (slot 1),
             //                version: int (slot 2),
@@ -98,10 +100,11 @@ object TfLiteModelInspector {
                 deprecated.toInt() and 0xFF
             }
         }
-        val subGraphCount = reader.vector(root, slot = 2)?.let { reader.vectorLength(it) } ?: 0
+        val subGraphsVector = reader.vector(root, slot = 2) ?: invalid("model has no subgraphs")
+        val subGraphCount = reader.vectorLength(subGraphsVector)
         if (subGraphCount == 0) invalid("model has no subgraphs")
         val subGraphs = (0 until subGraphCount).map { index ->
-            val subGraph = reader.vectorTableElement(root, slot = 2, index = index)
+            val subGraph = reader.vectorTableElement(subGraphsVector, index = index)
             readSubGraph(reader, subGraph, operatorCodes)
         }
         return ModelInfo(
@@ -112,9 +115,12 @@ object TfLiteModelInspector {
     }
 
     private fun readSubGraph(reader: Reader, subGraph: Int, operatorCodes: List<Int>): SubGraphInfo {
-        val tensorCount = reader.vector(subGraph, slot = 0)?.let { reader.vectorLength(it) } ?: 0
-        val tensors = (0 until tensorCount).map { index ->
-            val tensor = reader.vectorTableElement(subGraph, slot = 0, index = index)
+        val tensorsVector = reader.vector(subGraph, slot = 0)
+        val tensors = if (tensorsVector == null) {
+            emptyList()
+        } else {
+            (0 until reader.vectorLength(tensorsVector)).map { index ->
+            val tensor = reader.vectorTableElement(tensorsVector, index = index)
             val shapeVector = reader.vector(tensor, slot = 0)
             val shape = if (shapeVector != null) {
                 (0 until reader.vectorLength(shapeVector)).map { i ->
@@ -135,12 +141,14 @@ object TfLiteModelInspector {
                 bufferIndex = bufferIndex,
                 hasQuantization = hasQuantization,
             )
+            }
         }
         val inputs = readIntVector(reader, subGraph, slot = 1)
         val outputs = readIntVector(reader, subGraph, slot = 2)
-        val operatorCount = reader.vector(subGraph, slot = 3)?.let { reader.vectorLength(it) } ?: 0
+        val operatorsVector = reader.vector(subGraph, slot = 3)
+        val operatorCount = operatorsVector?.let { reader.vectorLength(it) } ?: 0
         val operatorInfos = (0 until operatorCount).map { index ->
-            val operator = reader.vectorTableElement(subGraph, slot = 3, index = index)
+            val operator = reader.vectorTableElement(operatorsVector!!, index = index)
             val opcodeIndex = reader.longField(operator, slot = 0)?.toInt() ?: 0
             OperatorInfo(
                 builtinCode = operatorCodes.getOrElse(opcodeIndex) {

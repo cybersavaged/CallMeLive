@@ -2,6 +2,8 @@ package com.callmelive.diagnostics
 
 import android.content.Context
 import android.os.Build
+import com.callmelive.performance.ThermalPolicy
+import com.callmelive.runtime.ModelRuntimeFacts
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -176,7 +178,7 @@ object DeviceValidationReport {
             append("    \"available\": false,\n")
             append("    \"models\": []\n")
             append("  }")
-            return
+            return@buildString
         }
         append("    \"available\": true,\n")
         append("    \"requestedAcceleration\": ")

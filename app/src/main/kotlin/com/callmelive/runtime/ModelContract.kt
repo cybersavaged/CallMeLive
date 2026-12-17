@@ -1,6 +1,5 @@
 package com.callmelive.runtime
 
-import org.tensorflow.lite.DataType
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
@@ -35,12 +34,12 @@ object ModelContract {
         if (!digest.equals(expected.sha256, ignoreCase = true)) {
             return "model integrity mismatch: sha256 $digest != ${expected.sha256}"
         }
-        val input = runner.interpreter.getInputTensor(0)
-        if (!input.shape().contentEquals(expected.inputShape)) {
-            return "input shape ${input.shape().contentToString()} != ${expected.inputShape.contentToString()}"
+        val inputShape = runner.inputShape
+        if (!inputShape.contentEquals(expected.inputShape)) {
+            return "input shape ${inputShape.contentToString()} != ${expected.inputShape.contentToString()}"
         }
-        if (input.dataType() != DataType.FLOAT32) {
-            return "input dtype ${input.dataType()} != FLOAT32"
+        if (runner.inputDtypeName != "FLOAT32") {
+            return "input dtype ${runner.inputDtypeName} != FLOAT32"
         }
         val outputShapes = (0 until runner.outputCount).map { runner.outputShape(it).toList() }
         for (required in expected.requiredOutputShapes) {
