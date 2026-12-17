@@ -3,9 +3,11 @@ package com.callmelive.camera
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -51,6 +53,36 @@ class CameraEngine(
     private var released = false
 
     private val frameGate = AdaptiveFrameGate(performanceMonitor)
+    private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
+
+    /** Registers a thermal listener (API 29+) feeding the adaptive gate. */
+    private fun registerThermalListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (thermalListener != null) return
+        val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            frameGate.onThermalStatus(status)
+        }
+        try {
+            powerManager.addThermalStatusListener(mainExecutor, listener)
+            thermalListener = listener
+            frameGate.onThermalStatus(powerManager.currentThermalStatus)
+        } catch (e: Exception) {
+            Log.w(TAG, "Thermal listener unavailable: ${e.message}")
+        }
+    }
+
+    private fun unregisterThermalListener() {
+        val listener = thermalListener ?: return
+        thermalListener = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        try {
+            (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.removeThermalStatusListener(listener)
+        } catch (e: Exception) {
+            Log.w(TAG, "Thermal listener removal failed: ${e.message}")
+        }
+    }
 
     val isRunning: Boolean
         get() = isBound
@@ -91,6 +123,7 @@ class CameraEngine(
                 preview = newPreview
                 imageAnalysis = analysis
                 isBound = true
+                registerThermalListener()
                 performanceMonitor.onCameraInitialized((clock() - startNanos) / 1_000_000L)
                 notifyState(CameraEngineState.Running(lensFacing))
             } catch (e: Exception) {
@@ -101,6 +134,7 @@ class CameraEngine(
     }
 
     fun stop() {
+        unregisterThermalListener()
         releaseUseCases()
         notifyState(CameraEngineState.Idle)
     }
@@ -122,6 +156,7 @@ class CameraEngine(
      */
     fun release() {
         released = true
+        unregisterThermalListener()
         releaseUseCases()
         analyzerThread?.quitSafely()
         analyzerThread = null

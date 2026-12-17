@@ -39,6 +39,11 @@ data class PerformanceSnapshot(
     val cameraInitMs: Long,
     val perception: PerceptionSnapshot,
     val warp: WarpPerfSnapshot = WarpPerfSnapshot.idle(),
+    /** Full pipeline (acquisition → compositing) latency percentiles, p50/p95. */
+    val pipelineMedianMs: Double = 0.0,
+    val pipelineP95Ms: Double = 0.0,
+    /** PowerManager.THERMAL_STATUS_* last observed, or -1 when unknown/API < 29. */
+    val thermalStatus: Int = -1,
 )
 
 class PerformanceMonitor(
@@ -66,6 +71,8 @@ class PerformanceMonitor(
     private var perceptionConfidence = 0f
     private var faceLosses = 0L
     private var faceRecoveries = 0L
+    private val pipelineLatency = LatencyHistogram()
+    private var thermalStatus = -1
 
     fun onFrameDelivered(frameTimestampNanos: Long) {
         synchronized(lock) {
@@ -81,6 +88,14 @@ class PerformanceMonitor(
             if (durationNanos > processingMaxNanos) {
                 processingMaxNanos = durationNanos
             }
+            pipelineLatency.add(durationNanos)
+        }
+    }
+
+    /** Records the current PowerManager thermal status (API 29+; -1 otherwise). */
+    fun onThermalStatus(status: Int) {
+        synchronized(lock) {
+            thermalStatus = status
         }
     }
 
@@ -186,6 +201,9 @@ class PerformanceMonitor(
                 copyMedianMs = warpCopyLatency.medianMs(),
                 copyP95Ms = warpCopyLatency.p95Ms(),
             ),
+            pipelineMedianMs = pipelineLatency.medianMs(),
+            pipelineP95Ms = pipelineLatency.p95Ms(),
+            thermalStatus = thermalStatus,
         )
     }
 
