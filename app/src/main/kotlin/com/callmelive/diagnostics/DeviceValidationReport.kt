@@ -1,7 +1,11 @@
 package com.callmelive.diagnostics
 
+import android.app.ActivityManager
 import android.content.Context
+import android.hardware.DisplayManager
 import android.os.Build
+import android.view.Display
+import com.callmelive.BuildConfig
 import com.callmelive.performance.ThermalPolicy
 import com.callmelive.runtime.ModelRuntimeFacts
 import java.io.File
@@ -28,6 +32,15 @@ data class DeviceFacts(
     val displayHeightPx: Int,
     val densityDpi: Int,
     val likelyEmulator: Boolean,
+    /** Primary display refresh rate in Hz (0 when unavailable). */
+    val refreshRateHz: Float,
+    /** GLES version reported by the device configuration, e.g. "3.2" ("unknown" fallback). */
+    val glEsVersion: String,
+    /** Total device RAM in MB (memory the report's memory block also reports per session). */
+    val totalRamMb: Long,
+    val appVersion: String,
+    /** Short commit SHA the installed app was built from ("unknown" outside a git checkout). */
+    val gitCommit: String,
 )
 
 /**
@@ -50,7 +63,34 @@ class DeviceFactsCollector(context: Context) {
         displayHeightPx = appContext.resources.displayMetrics.heightPixels,
         densityDpi = appContext.resources.displayMetrics.densityDpi,
         likelyEmulator = isLikelyEmulator(),
+        refreshRateHz = refreshRate(),
+        glEsVersion = glEsVersion(),
+        totalRamMb = totalRamMb(),
+        appVersion = BuildConfig.VERSION_NAME,
+        gitCommit = BuildConfig.GIT_COMMIT,
     )
+
+    private fun refreshRate(): Float {
+        val displayManager = appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val display: Display? = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        return display?.refreshRate ?: 0f
+    }
+
+    private fun glEsVersion(): String = try {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        activityManager.deviceConfigurationInfo.glEsVersion
+    } catch (_: Exception) {
+        UNKNOWN_GLES
+    }
+
+    private fun totalRamMb(): Long = try {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memInfo)
+        memInfo.totalMem / BYTES_PER_MB
+    } catch (_: Exception) {
+        -1L
+    }
 
     private fun socModel(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -69,6 +109,8 @@ class DeviceFactsCollector(context: Context) {
 
     companion object {
         const val UNKNOWN_SOC = "unknown"
+        const val UNKNOWN_GLES = "unknown"
+        private const val BYTES_PER_MB = 1024L * 1024L
     }
 }
 
@@ -104,7 +146,12 @@ object DeviceValidationReport {
         append("    \"displayWidthPx\": ").append(facts.displayWidthPx).append(",\n")
         append("    \"displayHeightPx\": ").append(facts.displayHeightPx).append(",\n")
         append("    \"densityDpi\": ").append(facts.densityDpi).append(",\n")
-        append("    \"likelyEmulator\": ").append(facts.likelyEmulator).append("\n")
+        append("    \"likelyEmulator\": ").append(facts.likelyEmulator).append(",\n")
+        append("    \"refreshRateHz\": ").append(number3(facts.refreshRateHz)).append(",\n")
+        append("    \"glEsVersion\": ").append(quote(facts.glEsVersion)).append(",\n")
+        append("    \"totalRamMb\": ").append(facts.totalRamMb).append(",\n")
+        append("    \"appVersion\": ").append(quote(facts.appVersion)).append(",\n")
+        append("    \"gitCommit\": ").append(quote(facts.gitCommit)).append("\n")
         append("  },\n")
         append("  \"model\": ").append(modelBlock(modelFacts)).append(",\n")
         append("  \"memory\": {\n")
@@ -122,6 +169,9 @@ object DeviceValidationReport {
         append("    \"cameraInitMs\": ").append(p.cameraInitMs).append(",\n")
         append("    \"pipelineMedianMs\": ").append(number(p.pipelineMedianMs)).append(",\n")
         append("    \"pipelineP95Ms\": ").append(number(p.pipelineP95Ms)).append(",\n")
+        append("    \"pipelineSampleCount\": ").append(p.pipelineSampleCount).append(",\n")
+        append("    \"sessionSeconds\": ").append(number(p.sessionSeconds)).append(",\n")
+        append("    \"gateSkipLevel\": ").append(p.gateSkipLevel).append(",\n")
         append("    \"thermalStatus\": ").append(p.thermalStatus).append(",\n")
         append("    \"thermalStatusName\": ")
             .append(quote(ThermalPolicy.statusName(p.thermalStatus))).append(",\n")
@@ -149,7 +199,9 @@ object DeviceValidationReport {
         append("      \"compositeMedianMs\": ").append(number(w.compositeMedianMs)).append(",\n")
         append("      \"compositeP95Ms\": ").append(number(w.compositeP95Ms)).append(",\n")
         append("      \"copyMedianMs\": ").append(number(w.copyMedianMs)).append(",\n")
-        append("      \"copyP95Ms\": ").append(number(w.copyP95Ms)).append("\n")
+        append("      \"copyP95Ms\": ").append(number(w.copyP95Ms)).append(",\n")
+        append("      \"meshCopyMedianMs\": ").append(number(w.meshCopyMedianMs)).append(",\n")
+        append("      \"meshCopyP95Ms\": ").append(number(w.meshCopyP95Ms)).append("\n")
         append("    }\n")
         append("  }\n")
         append("}\n")

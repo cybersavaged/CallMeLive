@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import com.callmelive.performance.PerformanceMonitor
 import com.callmelive.performance.PerformanceSnapshot
+import com.callmelive.performance.ThermalPolicy
 import com.callmelive.runtime.ModelRuntimeFacts
 import java.util.Locale
 
@@ -46,6 +47,14 @@ data class DiagnosticsSnapshot(
             .append(", mask ").append(String.format(Locale.US, "%.1f", w.maskMedianMs))
             .append(", comp ").append(String.format(Locale.US, "%.1f", w.compositeMedianMs))
             .append(", copy ").appendLine(String.format(Locale.US, "%.1f", w.copyMedianMs))
+        append("Pipe ms   : med ").append(String.format(Locale.US, "%.1f", performance.pipelineMedianMs))
+            .append(", p95 ").append(String.format(Locale.US, "%.1f", performance.pipelineP95Ms))
+            .append(" (").append(performance.pipelineSampleCount).appendLine(" samples)")
+        append("MeshCopy  : med ").append(String.format(Locale.US, "%.1f", w.meshCopyMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", w.meshCopyP95Ms))
+        append("Session   : ").append(String.format(Locale.US, "%.0f", performance.sessionSeconds))
+            .append("s, gate ").append(performance.gateSkipLevel)
+            .append(", thermal ").append(ThermalPolicy.statusName(performance.thermalStatus)).appendLine()
     }
 }
 

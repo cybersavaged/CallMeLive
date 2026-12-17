@@ -40,11 +40,20 @@ class AdaptiveFrameGate(
     private fun effectiveSkip(): Int = maxOf(skipEvery, thermalBias)
 
     /**
+     * Publishes the effective skip level so diagnostics can show real
+     * backpressure (0 = full rate). Called from the analyzer thread.
+     */
+    private fun publishSkipLevel() {
+        monitor.onGateSkipLevel(effectiveSkip())
+    }
+
+    /**
      * Returns true when the frame should be processed. Called once per
      * delivered camera frame from the analyzer thread.
      */
     fun shouldProcess(): Boolean {
         framesSinceEvaluation++
+        publishSkipLevel()
         val effective = effectiveSkip()
         if (effective > 0) {
             skipCounter++
@@ -64,6 +73,7 @@ class AdaptiveFrameGate(
             else -> skipEvery
         }
         skipCounter = 0
+        publishSkipLevel()
         val afterEvaluation = effectiveSkip()
         return afterEvaluation == 0 || skipCounter == 1
     }

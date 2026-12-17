@@ -115,9 +115,17 @@ class MainActivity : AppCompatActivity() {
     private fun setupWarpControls() {
         val app = application as CallMeLiveApplication
         warpRenderer = try {
-            GpuWarpRenderer(binding.warpOverlayView) { active ->
-                binding.warpOverlayView.visibility = if (active) View.VISIBLE else View.GONE
-            }
+            GpuWarpRenderer(
+                binding.warpOverlayView,
+                onActiveChanged = { active ->
+                    binding.warpOverlayView.visibility = if (active) View.VISIBLE else View.GONE
+                },
+                onMeshCopied = { meshCopyNanos ->
+                    app.performanceMonitor.onWarpStage(
+                        com.callmelive.performance.WarpStage.MESH_COPY, meshCopyNanos,
+                    )
+                },
+            )
         } catch (t: Throwable) {
             Log.w(TAG, "GPU warp renderer unavailable: ${t.message}")
             null

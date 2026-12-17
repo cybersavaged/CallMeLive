@@ -24,9 +24,12 @@ data class WarpPerfSnapshot(
     val compositeP95Ms: Double,
     val copyMedianMs: Double,
     val copyP95Ms: Double,
+    /** Slot-owned mesh vertex-array copy at submission (Build 004 qualification). */
+    val meshCopyMedianMs: Double = 0.0,
+    val meshCopyP95Ms: Double = 0.0,
 ) {
     companion object {
-        fun idle() = WarpPerfSnapshot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        fun idle() = WarpPerfSnapshot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     }
 }
 
@@ -42,6 +45,12 @@ data class PerformanceSnapshot(
     /** Full pipeline (acquisition → compositing) latency percentiles, p50/p95. */
     val pipelineMedianMs: Double = 0.0,
     val pipelineP95Ms: Double = 0.0,
+    /** Samples behind [pipelineMedianMs]/[pipelineP95Ms]; bounded by the ring capacity. */
+    val pipelineSampleCount: Int = 0,
+    /** Seconds since the first delivered frame; 0 when no frame was processed yet. */
+    val sessionSeconds: Double = 0.0,
+    /** Adaptive-gate effective skip level (0 = full rate); a backpressure indicator. */
+    val gateSkipLevel: Int = 0,
     /** PowerManager.THERMAL_STATUS_* last observed, or -1 when unknown/API < 29. */
     val thermalStatus: Int = -1,
 )
@@ -67,17 +76,30 @@ class PerformanceMonitor(
     private val warpMaskLatency = LatencyHistogram()
     private val warpCompositeLatency = LatencyHistogram()
     private val warpCopyLatency = LatencyHistogram()
+    private val warpMeshCopyLatency = LatencyHistogram()
     private var perceptionStatus = "idle"
     private var perceptionConfidence = 0f
     private var faceLosses = 0L
     private var faceRecoveries = 0L
     private val pipelineLatency = LatencyHistogram()
     private var thermalStatus = -1
+    private var gateSkipLevel = 0
+    private var firstFrameNanos = -1L
 
     fun onFrameDelivered(frameTimestampNanos: Long) {
         synchronized(lock) {
+            if (firstFrameNanos < 0L) {
+                firstFrameNanos = clock()
+            }
             framesDelivered++
             fpsMeter.onFrame(frameTimestampNanos)
+        }
+    }
+
+    /** Records the adaptive gate's effective skip level (0 = full rate). */
+    fun onGateSkipLevel(level: Int) {
+        synchronized(lock) {
+            gateSkipLevel = level
         }
     }
 
@@ -137,6 +159,7 @@ class PerformanceMonitor(
                 WarpStage.MASK -> warpMaskLatency.add(durationNanos)
                 WarpStage.COMPOSITE -> warpCompositeLatency.add(durationNanos)
                 WarpStage.COPY -> warpCopyLatency.add(durationNanos)
+                WarpStage.MESH_COPY -> warpMeshCopyLatency.add(durationNanos)
             }
         }
     }
@@ -200,12 +223,21 @@ class PerformanceMonitor(
                 compositeP95Ms = warpCompositeLatency.p95Ms(),
                 copyMedianMs = warpCopyLatency.medianMs(),
                 copyP95Ms = warpCopyLatency.p95Ms(),
+                meshCopyMedianMs = warpMeshCopyLatency.medianMs(),
+                meshCopyP95Ms = warpMeshCopyLatency.p95Ms(),
             ),
             pipelineMedianMs = pipelineLatency.medianMs(),
             pipelineP95Ms = pipelineLatency.p95Ms(),
+            pipelineSampleCount = pipelineLatency.count(),
+            sessionSeconds = sessionSeconds(),
+            gateSkipLevel = gateSkipLevel,
             thermalStatus = thermalStatus,
         )
     }
+
+    /** Seconds since the first delivered frame, measured on the monitor's monotonic clock. */
+    private fun sessionSeconds(): Double =
+        if (firstFrameNanos < 0L) 0.0 else (clock() - firstFrameNanos) / 1_000_000_000.0
 
     companion object {
         const val STAGE_DETECTION = "detection"
@@ -220,4 +252,7 @@ object WarpStage {
     const val MASK = "warp_mask"
     const val COMPOSITE = "warp_composite"
     const val COPY = "warp_copy"
+
+    /** Slot-owned mesh vertex-array copy at submission (Build 004 qualification). */
+    const val MESH_COPY = "warp_mesh_copy"
 }

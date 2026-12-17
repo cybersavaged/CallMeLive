@@ -94,6 +94,52 @@ class SlotMeshFillTest {
     }
 
     @Test
+    fun `refill for the next frame fully overwrites the previously drawn range`() {
+        val first = mesh(4, floatArrayOf(1f, 2f, 3f, 4f), floatArrayOf(1f, 1f, 1f, 1f))
+        val dstX = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstY = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstU = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstV = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstA = FloatArray(SlotMeshFill.MAX_VERTICES)
+        SlotMeshFill.fill(dstX, dstY, dstU, dstV, dstA, first)
+
+        val second = mesh(2, floatArrayOf(9f, 9f), floatArrayOf(0.5f, 0.25f))
+        val copied = SlotMeshFill.fill(dstX, dstY, dstU, dstV, dstA, second)
+
+        assertEquals(2, copied)
+        assertEquals(9f, dstX[0], 1e-6f)
+        assertEquals(9f, dstX[1], 1e-6f)
+        assertEquals(0.5f, dstA[0], 1e-6f)
+        assertEquals(0.25f, dstA[1], 1e-6f)
+    }
+
+    @Test
+    fun `mesh-copy smoke benchmark stays far below the frame budget`() {
+        val count = SlotMeshFill.MAX_VERTICES
+        val src = mesh(count, FloatArray(count) { it.toFloat() }, FloatArray(count))
+        val dstX = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstY = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstU = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstV = FloatArray(SlotMeshFill.MAX_VERTICES)
+        val dstA = FloatArray(SlotMeshFill.MAX_VERTICES)
+
+        val samples = LongArray(200)
+        for (i in samples.indices) {
+            val start = System.nanoTime()
+            SlotMeshFill.fill(dstX, dstY, dstU, dstV, dstA, src)
+            samples[i] = System.nanoTime() - start
+        }
+        samples.sort()
+        val medianNanos = samples[samples.size / 2]
+
+        assertTrue(
+            "median fill took ${medianNanos}ns — a 504-vertex copy must stay in the " +
+                "microsecond range (regression bound, not a hardware measurement)",
+            medianNanos < 1_000_000L,
+        )
+    }
+
+    @Test
     fun `oversized mesh is rejected instead of silently truncated`() {
         val oversized = SlotMeshFill.MAX_VERTICES + 1
         val src = mesh(oversized, FloatArray(oversized), FloatArray(oversized))

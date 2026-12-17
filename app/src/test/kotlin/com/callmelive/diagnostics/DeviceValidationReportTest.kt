@@ -3,6 +3,7 @@ package com.callmelive.diagnostics
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.callmelive.BuildConfig
 import com.callmelive.performance.PerformanceMonitor
 import com.callmelive.performance.WarpStage
 import com.callmelive.runtime.AccelerationMode
@@ -49,6 +50,8 @@ class DeviceValidationReportTest {
         monitor.onWarpStage(WarpStage.MASK, 2_600_000L)
         monitor.onWarpStage(WarpStage.MASK, 4_250_000L)
         monitor.onWarpStage(WarpStage.COPY, 900_000L)
+        monitor.onWarpStage(WarpStage.MESH_COPY, 180_000L)
+        monitor.onGateSkipLevel(1)
         monitor.onPerceptionStatus("active")
         monitor.onPerceptionConfidence(0.92f)
         monitor.onFaceLost()
@@ -106,6 +109,13 @@ class DeviceValidationReportTest {
         assertTrue(device.getInt("displayWidthPx") > 0)
         assertTrue(device.getInt("displayHeightPx") > 0)
         assertTrue(device.getInt("densityDpi") > 0)
+
+        // BUILD 004 qualification metadata.
+        assertTrue(device.getDouble("refreshRateHz") >= 0.0)
+        assertTrue(device.getString("glEsVersion").isNotEmpty())
+        assertEquals(6144L, device.getLong("totalRamMb"))
+        assertEquals(BuildConfig.VERSION_NAME, device.getString("appVersion"))
+        assertEquals(BuildConfig.GIT_COMMIT, device.getString("gitCommit"))
 
         val memory = report.getJSONObject("memory")
         assertEquals(6144L, memory.getLong("totalMb"))
@@ -180,6 +190,23 @@ class DeviceValidationReportTest {
         )
         assertEquals(snapshot.performance.thermalStatus, performance.getInt("thermalStatus"))
         assertEquals("unknown", performance.getString("thermalStatusName"))
+
+        // BUILD 004: session, sample count, gate backpressure, mesh-copy timing.
+        assertEquals(
+            snapshot.performance.pipelineSampleCount,
+            performance.getInt("pipelineSampleCount"),
+        )
+        assertEquals(
+            snapshot.performance.sessionSeconds,
+            performance.getDouble("sessionSeconds"),
+            0.005,
+        )
+        assertEquals(1, performance.getInt("gateSkipLevel"))
+        assertEquals(
+            snapshot.performance.warp.meshCopyMedianMs,
+            performance.getJSONObject("warp").getDouble("meshCopyMedianMs"),
+            0.005,
+        )
     }
 
     @Test
