@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import com.callmelive.runtime.LiteRtModelRunner
+import com.callmelive.runtime.ModelContract
 import kotlin.math.exp
 
 /**
@@ -92,8 +93,20 @@ class FaceMeshLandmarker private constructor(
     }
 
     companion object {
+        private const val TAG = "FaceMeshLandmarker"
+
         const val INPUT_SIZE = 192
         const val MODEL_ASSET_PATH = "models/face_landmark.tflite"
+
+        /**
+         * Provenance pin (docs/MODEL_LICENSE_REGISTER.md): vendored from
+         * google/mediapipe @ 139237092fedef164a17840aceb4e628244f8173.
+         */
+        const val MODEL_SHA256 = "bf9da5a4b78c47d3a92112269a36cb93332d9622f3f1de1eec1b77309284d02f"
+
+        /** Model input contract, verified on device at creation time. */
+        val EXPECTED_INPUT_SHAPE = intArrayOf(1, 192, 192, 3)
+
         const val PRESENCE_THRESHOLD = 0.5f
 
         private fun landmarkTensorIndex(runner: LiteRtModelRunner): Int {
@@ -107,6 +120,23 @@ class FaceMeshLandmarker private constructor(
             val mapped = LiteRtModelRunner.loadMappedAsset(MODEL_ASSET_PATH, context) ?: return null
             return try {
                 val runner = LiteRtModelRunner(mapped, numThreads)
+                val violation = ModelContract.violation(
+                    mapped,
+                    runner,
+                    ModelContract.Expectation(
+                        sha256 = MODEL_SHA256,
+                        inputShape = EXPECTED_INPUT_SHAPE,
+                        requiredOutputShapes = listOf(
+                            intArrayOf(1, 468 * 3),
+                            intArrayOf(1, 1),
+                        ),
+                    ),
+                )
+                if (violation != null) {
+                    android.util.Log.w(TAG, "Landmark model contract violated: $violation")
+                    runner.close()
+                    return null
+                }
                 FaceMeshLandmarker(runner)
             } catch (t: Throwable) {
                 null
