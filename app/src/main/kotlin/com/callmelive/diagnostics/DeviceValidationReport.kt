@@ -2,7 +2,7 @@ package com.callmelive.diagnostics
 
 import android.app.ActivityManager
 import android.content.Context
-import android.hardware.DisplayManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
 import com.callmelive.BuildConfig
