@@ -1,11 +1,14 @@
-# CallMeLive — Architecture (BUILD 002)
+# CallMeLive — Architecture (BUILD 003)
 
 ## Goals for this build
 
-A reproducible native Android foundation with a working live camera preview, and
-a fully on-device face perception engine (detection, landmarks, alignment,
-temporal tracking) fed by real camera pixels — with clean boundaries where the
-Build 003 transformation stage will attach, without prematurely building it.
+A reproducible native Android foundation with a working live camera preview, a
+fully on-device face perception engine (detection, landmarks, alignment,
+temporal tracking) fed by real camera pixels, and — new in Build 003 — a real-
+time, fully offline **face warp & compositing engine** (first effect: face
+width) layered behind the existing `FaceTransformer` contract, with a GPU
+renderer integrated into the visible preview and a deterministic CPU reference
+rasterizer for correctness testing.
 
 ## Module layout
 
@@ -15,14 +18,14 @@ when a boundary earns its own build cache and API surface (see docs/DECISIONS/00
 
 ```
 com.callmelive
-├── ui             MainActivity, permission flow, diagnostics overlay   (present)
+├── ui             MainActivity, permission flow, warp controls, diagnostics (extended)
 ├── camera         CameraEngine (CameraX), pixel acquisition, YUV       (extended)
 ├── pipeline       FramePipeline + PipelineStage contract               (present)
 ├── perception     FacePerceiver, detector, mesh, aligner, tracker      (real)
 ├── runtime        LiteRtModelRunner (inference runtime wrapper)        (present)
-├── transformation FaceTransformer interface + disabled stub            (interface only)
-├── compositor     FrameCompositor interface + pass-through stub        (interface only)
-├── rendering      FrameRenderer interface (OpenGL ES later)            (interface only)
+├── transformation FaceWarpEngine, effects, topology, mask, warp stage   (real, BUILD 003)
+├── compositor     FaceCompositor (CPU reference) + compositing stage    (real, BUILD 003)
+├── rendering      WarpRenderer, GpuWarpRenderer (GL ES), WarpViewport   (real, BUILD 003)
 ├── recording      reserved — no code yet
 ├── streaming      reserved — no code yet
 ├── performance    FpsMeter, PerformanceMonitor, LatencyHistogram       (extended)
@@ -39,10 +42,98 @@ Camera (CameraX, Preview + ImageAnalysis)
     → Pixel acquisition: copy YUV planes → ARGB bitmap (reused, thread-confined)
     → Face perception (on-device, synchronous on the analyzer thread):
         BlazeFace detection → alignment ROI → 468-point mesh → temporal tracking
-      → Transformation  (interface exists — BUILD 003)
-        → Compositor    (interface exists)
-          → Preview renderer (PreviewView today; OpenGL ES renderer later)
+      → Transformation (FaceWarpStage: landmarks → WarpPlan, BUILD 003)
+        → Compositing   (GPU path: pixel copy into pooled slots; or CPU reference rasterizer)
+          → Rendering   (GpuWarpRenderer GLSurfaceView over PreviewView; or PreviewView alone)
 ```
+
+## Face warp engine (BUILD 003)
+
+The transformation stage (`FaceWarpStage`, implements the existing
+`FaceTransformer` contract) consumes the perception result and produces an
+immutable, dispatch-scoped `WarpPlan` consumed by the compositing and rendering
+stages. All geometry work runs on the analyzer thread; zero intensity or a
+disabled effect produces **no plan and no per-frame work**.
+
+### Components
+
+| Component | Responsibility |
+|---|---|
+| `WarpParameters` | Immutable config: enabled, effect id, intensity ∈ [0,1], max displacement fraction (default 0.25, hard limit 0.5), temporal smoothing (default 0.5). `identity()` fast path. |
+| `FaceWarpEffect` | Effect interface: compute per-vertex displacements for the 468 mesh vertices. |
+| `FaceWidthWarp` | First effect (below). |
+| `FaceWarpEngine` | Orchestrates face-space projection, displacement, degeneracy validation, temporal EMA smoothing keyed by face id; outputs `WarpMesh` (source + displaced positions). |
+| `FaceMeshTopology` | Triangle connectivity of the canonical 468-point mesh + derived face-oval loop (docs/DECISIONS/0010). |
+| `WarpGeometry` | Pure math: face-local frame (center, eye-line rotation, radii), to/from face-space, signed areas, degeneracy counting. |
+| `FaceMaskGenerator` | Feathered boundary mask from the displaced contour (below). |
+| `FaceCompositor` | Deterministic CPU reference rasterizer (barycentric inverse mapping, nearest sampling, alpha feather blending). |
+| `WarpRenderer` / `GpuWarpRenderer` | GL ES 2.0 renderer integrated into the preview (docs/DECISIONS/0011). |
+| `WarpViewport` | Pure preview-mapping math: fill-center crop, rotation, mirroring (unit-tested). |
+
+### Face width warp algorithm
+
+1. Landmarks (frame-normalized, analysis-bitmap coordinate space) are
+   converted to pixel space and projected into a **face-local frame**:
+   origin at the face-oval centroid, x-axis along the eye line (landmarks
+   **33** left / **263** right of the vendored `face_landmark.tflite` output,
+   same pair and atan2 convention as `FaceAligner`), radii from the oval
+   extent. The mapping is an exact invertible similarity transform
+   (unit-tested round trip).
+2. Per-vertex horizontal displacement in face space:
+   `du = u · lateral(|u|) · band(v) · amount` with
+   `lateral = smoothstep(0.15 → 0.55)`,
+   `band = smoothstep(−1.05 → −0.30 on v) × (1 − smoothstep(0.60 → 1.05 on v))`,
+   `amount = intensity × maxDisplacementFraction × faceRadiusX`.
+   Central features (nose 1, eyes 33/263, mouth) stay fixed: `lateral` is 0
+   for |u| < 0.15. Constants live in `FaceWidthWarp` companion and are
+   unit-tested (identity at 0, monotonic, capped at max, symmetric in u).
+3. Every displaced triangle is validated by comparing the **sign** of its
+   signed area against the source triangle (winding in the mesh projection is
+   mixed, so no fixed orientation is assumed). Degenerate/flipped triangles
+   are repaired by deterministic bisection shrink of the displacement (max 6
+   iterations, floor 0.02, else identity for that triangle).
+4. Displaced positions are temporally smoothed (EMA, configurable, keyed by
+   face id; state resets on face loss, disable, or identity).
+5. `FaceMaskGenerator` extrapolates the 36 face-oval ring vertices outward
+   from the face center by `featherFraction` (default 0.10) of the face radius
+   **beyond the displaced contour**, forming a 72-triangle skirt: mesh alpha 1
+   inside, ring alpha 0 at the skirt edge (linear feather), ring texture
+   coordinates extrapolated from the source positions. No rectangular
+   cutouts; the mask follows rotation and motion with the mesh.
+
+### Landmark index provenance
+
+No landmark index is invented. The only indices referenced by name come from
+the vendored `face_landmark.tflite` output indexing and are cross-checked
+against the official MediaPipe canonical face model (docs/DECISIONS/0010):
+**33 / 263** (eye corners, eye-line axis — same pair as Build 002's
+`FaceAligner`), **1** (nose tip, center-preservation test), **234 / 454**
+(left/right outer cheek contour, symmetry test), **10** (forehead top, oval
+loop start). The full triangle connectivity and the 36-vertex oval loop are
+derived from the vendored topology asset, not hardcoded.
+
+### Coordinate-system conventions
+
+- Perception landmarks are frame-normalized in the **analysis bitmap's own
+  coordinate space** (sensor orientation). They are never treated as preview
+  coordinates.
+- Display rotation and front-camera mirroring are applied **only in the
+  renderer**, via pure `WarpViewport` transforms that reproduce PreviewView's
+  fill-center crop, the CameraX clockwise `rotationDegrees` convention, and
+  horizontal mirroring for front lenses — all unit-tested (`WarpRendererTest`).
+- The warp plan carries `mirrored = frame.isFrontLens` so the GPU mesh path
+  mirrors exactly like the background quad; CPU reference output is in
+  analysis-frame space and is verified before display mapping.
+
+### Masking & background preservation
+
+The original camera frame is always the base layer: the GPU background pass
+textures the full-screen quad from the frame itself, and only mesh triangles
+(inside the feathered oval skirt) are drawn on top with per-vertex alpha.
+Nothing outside the mask can change — no segmentation model is used and none
+is needed. The CPU reference compositor likewise copies the source image and
+blends only inside mask triangles (`FaceCompositorTest` asserts background
+bytes are preserved exactly outside the warped region).
 
 ## Frame-buffer strategy (docs/DECISIONS/0007)
 
@@ -97,15 +188,20 @@ FaceTracker         identity, EMA smoothing, IoU+distance matching, jump gating,
 | Inference runtime | `LiteRtModelRunner` | ONNX Runtime / ExecuTorch drop-in |
 | Hardware acceleration | interpreter options inside the runner | delegate change only |
 | Tracking | `FaceTracker` (pure Kotlin) | replaceable without touching models |
+| Warp effect | `FaceWarpEffect` | add an implementation, select by id |
+| Warp renderer | `WarpRenderer` (`GpuWarpRenderer` today) | full GL camera pipeline drop-in |
+| Compositing mode | `FaceCompositorStage.Mode` (GPU / CPU_REFERENCE) | per-run selection |
 
-Build 003 will consume `FacePerceiver.latestResult` (an immutable snapshot) from
-the transformation stage; no camera or analyzer changes are required.
+The transformation stage consumes `FacePerceiver.latestResult` (an immutable
+snapshot); no camera or analyzer changes were required beyond carrying the
+lens facing on `CameraFrame` (additive field, used for mirroring).
 
 ## Diagnostics
 
 `PerformanceMonitor` records: camera FPS, frames delivered/dropped, avg/max
-pipeline time, camera init time, and perception stage latencies (detection,
-landmarks, tracking, total) as median/p95 over a 120-frame ring buffer,
+pipeline time, camera init time, perception stage latencies (detection,
+landmarks, tracking, total), and — since Build 003 — warp stage latencies
+(geometry, mask, composite, copy) as median/p95 over a 120-frame ring buffer,
 perception status, smoothed confidence, and face loss/recovery counts.
 Diagnostics contain **no** image data, coordinates, or biometric information.
 
@@ -132,11 +228,28 @@ Engine behavior:
 - All perception/analysis work runs on the dedicated `callmelive-analysis`
   `HandlerThread`; the main thread executor is used only for camera binding.
 
-## Rendering (docs/DECISIONS/0004)
+## Rendering (docs/DECISIONS/0004, docs/DECISIONS/0011)
 
-The preview is still rendered by `PreviewView` (GPU-composited by the system);
-the perception engine does not render. The `FrameRenderer` interface marks where
-a GL ES renderer will be inserted once the compositor produces frames (Build 003+).
+The base preview is still `PreviewView` (GPU-composited by the system); the
+perception engine does not render. Build 003 adds `GpuWarpRenderer`, a
+`GLSurfaceView` layered above the preview that displays the warped result
+whenever a warp plan is active and hides itself (revealing the untouched
+`PreviewView`) when the transformation is disabled, intensity is zero, or the
+face is lost — the "return to original preview" guarantee. GL resources are
+rebuilt on context loss, released in `release()`, and the frame-slot pool is
+fixed at 3 entries (drops are counted). A deterministic CPU reference
+rasterizer (`FaceCompositor`) is kept as a separate, unit-tested correctness
+layer and can be selected as the compositing mode per run.
+
+### Frame ownership (Build 003 additions)
+
+The `PixelFrame` dispatch-scoped validity contract is unchanged. The warp plan
+and all mesh arrays are created and consumed within one analyzer dispatch.
+`WarpRenderStage` **copies** pixels into a pooled, renderer-owned slot before
+submitting; the renderer keeps at most one `displayed` slot alive (recycled
+only when replaced) and never retains a `PixelFrame`. `WarpLifecycleTest`
+covers disabled, face-loss, invalid-pixel, slot-clearing, release, and
+mid-stream parameter-change paths.
 
 ## Adaptive FPS
 

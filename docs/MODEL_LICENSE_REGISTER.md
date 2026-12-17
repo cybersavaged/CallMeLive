@@ -1,8 +1,9 @@
 # CallMeLive — Model & Runtime License Register
 
-Every AI model and inference runtime integrated into the repository is recorded
-here with provenance, license, and redistribution status. Nothing may be added
-to `app/src/main/assets/models/` without an entry in this register.
+Every AI model, geometry asset, and inference runtime integrated into the
+repository is recorded here with provenance, license, and redistribution
+status. Nothing may be added to `app/src/main/assets/models/` without an entry
+in this register.
 
 ## Inference runtime
 
@@ -16,14 +17,30 @@ Both models are the official MediaPipe face detection / face landmark models,
 distributed in the `google/mediapipe` repository, which is licensed
 **Apache-2.0** (repo `LICENSE`). Google removed model binaries from the current
 tree; the binaries used here are pinned to an immutable upstream commit and are
-vendored into this repository with recorded hashes.
+vendored into this repository with recorded hashes. (Build 003 note: the
+MediaPipe source tree now lives in `google-ai-edge/mediapipe`; the geometry
+asset below is sourced from that same history at the same pinned commit.)
 
 | Model | File | Size | Upstream path | Upstream commit (pinned) | SHA-256 |
 |---|---|---|---|---|---|
 | BlazeFace short-range face detector | `app/src/main/assets/models/face_detection_short_range.tflite` | 229,032 B | `mediapipe/modules/face_detection/face_detection_short_range.tflite` | `139237092fedef164a17840aceb4e628244f8173` | `3bc182eb9f33925d9e58b5c8d59308a760f4adea8f282370e428c51212c26633` |
 | Face mesh landmark model (468 points) | `app/src/main/assets/models/face_landmark.tflite` | 2,439,276 B | `mediapipe/modules/face_landmark/face_landmark.tflite` | `139237092fedef164a17840aceb4e628244f8173` | `bf9da5a4b78c47d3a92112269a36cb93332d9622f3f1de1eec1b77309284d02f` |
 
-License and redistribution analysis:
+## Geometry assets (Build 003)
+
+| Asset | File | Size | Upstream path | Upstream commit (pinned) | SHA-256 |
+|---|---|---|---|---|---|
+| Canonical face mesh triangulation (468 vertices / 898 triangles + derived 36-vertex face-oval loop) | `app/src/main/assets/models/face_mesh_topology.bin` | 10,780 B | `mediapipe/modules/face_geometry/data/canonical_face_model.obj` (triangle list extracted; see docs/DECISIONS/0010) | `139237092fedef164a17840aceb4e628244f8173` (`google-ai-edge/mediapipe`) | `058e539fe86778a112bc79aeef3c227a68c4c3f860398f8c3eaae247c79e96a6` |
+
+- The asset contains **only triangle connectivity** (little-endian int32,
+  `[triangleCount, i,j,k, ...]`), not the OBJ's vertex positions. The face-oval
+  loop is derived from the triangulation at load time, not stored.
+- Same Apache-2.0 source repository and pinned commit as the tflite models;
+  fetched through the GitHub REST API from the official repository history.
+- Structure is verified by `FaceMeshTopologyTest` (counts, index range, vertex
+  coverage, boundary loop) on every CI run.
+
+License and redistribution analysis (models and geometry assets):
 
 - The `google/mediapipe` repository license is Apache-2.0, which permits
   commercial use, modification, redistribution, and private use.

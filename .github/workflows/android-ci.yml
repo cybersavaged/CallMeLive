@@ -22,9 +22,37 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Feature branches default to read-only caching, which would force a
+          # full dependency re-download from Maven Central on every run; the
+          # central registry rate-limits that pattern aggressively.
+          cache-read-only: false
+
+      # gradle/actions/setup-gradle caches read-only on non-default branches,
+      # so the hermetic Robolectric android-all jars would otherwise be
+      # re-downloaded from Maven Central on every feature-branch run (and
+      # Maven Central rate-limits heavy repeated downloads). Cache them
+      # explicitly; the jars are still served locally to Robolectric
+      # (robolectric.dependency.dir), preserving the hermetic setup.
+      - name: Cache hermetic Robolectric jars
+        uses: actions/cache@v4
+        with:
+          path: app/build/robolectric-deps
+          key: robolectric-deps-${{ hashFiles('app/build.gradle.kts') }}
 
       - name: Build debug and release APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+
+      - name: Fetch hermetic Robolectric jars
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if ./gradlew --no-daemon :app:copyRobolectricDeps; then
+              exit 0
+            fi
+            echo "::warning::Robolectric jar fetch attempt $attempt failed (Maven Central can rate-limit); retrying"
+            sleep 90
+          done
+          exit 1
 
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest

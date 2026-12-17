@@ -15,6 +15,21 @@ data class PerceptionSnapshot(
     val faceRecoveries: Long,
 )
 
+data class WarpPerfSnapshot(
+    val geometryMedianMs: Double,
+    val geometryP95Ms: Double,
+    val maskMedianMs: Double,
+    val maskP95Ms: Double,
+    val compositeMedianMs: Double,
+    val compositeP95Ms: Double,
+    val copyMedianMs: Double,
+    val copyP95Ms: Double,
+) {
+    companion object {
+        fun idle() = WarpPerfSnapshot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
 data class PerformanceSnapshot(
     val cameraFps: Double,
     val framesDelivered: Long,
@@ -23,6 +38,7 @@ data class PerformanceSnapshot(
     val maxProcessingMs: Double,
     val cameraInitMs: Long,
     val perception: PerceptionSnapshot,
+    val warp: WarpPerfSnapshot = WarpPerfSnapshot.idle(),
 )
 
 class PerformanceMonitor(
@@ -42,6 +58,10 @@ class PerformanceMonitor(
     private val landmarkLatency = LatencyHistogram()
     private val trackingLatency = LatencyHistogram()
     private val perceptionTotalLatency = LatencyHistogram()
+    private val warpGeometryLatency = LatencyHistogram()
+    private val warpMaskLatency = LatencyHistogram()
+    private val warpCompositeLatency = LatencyHistogram()
+    private val warpCopyLatency = LatencyHistogram()
     private var perceptionStatus = "idle"
     private var perceptionConfidence = 0f
     private var faceLosses = 0L
@@ -91,6 +111,18 @@ class PerformanceMonitor(
     fun onPerceptionTotal(durationNanos: Long) {
         synchronized(lock) {
             perceptionTotalLatency.add(durationNanos)
+        }
+    }
+
+    /** Records a warp-stage duration (see [WarpStage] constants). */
+    fun onWarpStage(stage: String, durationNanos: Long) {
+        synchronized(lock) {
+            when (stage) {
+                WarpStage.GEOMETRY -> warpGeometryLatency.add(durationNanos)
+                WarpStage.MASK -> warpMaskLatency.add(durationNanos)
+                WarpStage.COMPOSITE -> warpCompositeLatency.add(durationNanos)
+                WarpStage.COPY -> warpCopyLatency.add(durationNanos)
+            }
         }
     }
 
@@ -144,6 +176,16 @@ class PerformanceMonitor(
                 faceLosses = faceLosses,
                 faceRecoveries = faceRecoveries,
             ),
+            warp = WarpPerfSnapshot(
+                geometryMedianMs = warpGeometryLatency.medianMs(),
+                geometryP95Ms = warpGeometryLatency.p95Ms(),
+                maskMedianMs = warpMaskLatency.medianMs(),
+                maskP95Ms = warpMaskLatency.p95Ms(),
+                compositeMedianMs = warpCompositeLatency.medianMs(),
+                compositeP95Ms = warpCompositeLatency.p95Ms(),
+                copyMedianMs = warpCopyLatency.medianMs(),
+                copyP95Ms = warpCopyLatency.p95Ms(),
+            ),
         )
     }
 
@@ -152,4 +194,12 @@ class PerformanceMonitor(
         const val STAGE_LANDMARKS = "landmarks"
         const val STAGE_TRACKING = "tracking"
     }
+}
+
+/** Warp measurement points reported through [PerformanceMonitor.onWarpStage]. */
+object WarpStage {
+    const val GEOMETRY = "warp_geometry"
+    const val MASK = "warp_mask"
+    const val COMPOSITE = "warp_composite"
+    const val COPY = "warp_copy"
 }

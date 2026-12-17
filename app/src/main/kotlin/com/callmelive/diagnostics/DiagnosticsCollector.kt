@@ -40,6 +40,11 @@ data class DiagnosticsSnapshot(
         append("Face      : ").append(String.format(Locale.US, "%.2f", p.confidence))
             .append(" conf, ").append(p.faceLosses).append(" losses, ")
             .append(p.faceRecoveries).appendLine(" recoveries")
+        val w = performance.warp
+        append("Warp ms   : geom ").append(String.format(Locale.US, "%.1f", w.geometryMedianMs))
+            .append(", mask ").append(String.format(Locale.US, "%.1f", w.maskMedianMs))
+            .append(", comp ").append(String.format(Locale.US, "%.1f", w.compositeMedianMs))
+            .append(", copy ").appendLine(String.format(Locale.US, "%.1f", w.copyMedianMs))
     }
 }
 

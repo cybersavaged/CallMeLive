@@ -5,7 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
+import android.widget.SeekBar
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -14,6 +16,8 @@ import com.callmelive.camera.CameraEngine
 import com.callmelive.camera.CameraEngineState
 import com.callmelive.diagnostics.DiagnosticsCollector
 import com.callmelive.databinding.ActivityMainBinding
+import com.callmelive.rendering.GpuWarpRenderer
+import com.callmelive.transformation.WarpEffectId
 
 class MainActivity : AppCompatActivity() {
 
@@ -56,6 +60,7 @@ class MainActivity : AppCompatActivity() {
             cameraEngine.switchCamera(binding.previewView)
         }
         binding.grantButton.setOnClickListener { requestCameraPermission() }
+        setupWarpControls()
 
         if (hasCameraPermission()) {
             onPermissionGranted()
@@ -76,11 +81,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         mainHandler.post(diagnosticsTicker)
+        binding.warpOverlayView.onResume()
     }
 
     override fun onPause() {
         super.onPause()
         mainHandler.removeCallbacks(diagnosticsTicker)
+        binding.warpOverlayView.onPause()
     }
 
     override fun onStop() {
@@ -94,8 +101,57 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacksAndMessages(null)
+        (application as CallMeLiveApplication).warpRendererSlot.clear()
+        warpRenderer?.release()
         cameraEngine.release()
         cameraEngine.setStateListener(null)
+    }
+
+    private var warpRenderer: GpuWarpRenderer? = null
+
+    private fun setupWarpControls() {
+        val app = application as CallMeLiveApplication
+        warpRenderer = try {
+            GpuWarpRenderer(binding.warpOverlayView) { active ->
+                binding.warpOverlayView.visibility = if (active) View.VISIBLE else View.GONE
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "GPU warp renderer unavailable: ${t.message}")
+            null
+        }
+        app.warpRendererSlot.renderer = warpRenderer
+
+        binding.warpSwitch.setOnCheckedChangeListener { _, checked ->
+            app.warpController.setEnabled(checked)
+        }
+        binding.warpEffectButton.setOnClickListener {
+            val effect = app.warpController.cycleEffect()
+            binding.warpEffectButton.text = effectLabel(effect)
+        }
+        binding.warpIntensityBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    app.warpController.setIntensity(progress / 100f)
+                    binding.warpIntensityValue.text = getString(
+                        com.callmelive.R.string.warp_intensity_format, progress,
+                    )
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        binding.warpResetButton.setOnClickListener {
+            app.warpController.resetIntensity()
+            binding.warpIntensityBar.progress = 0
+            binding.warpIntensityValue.text = getString(com.callmelive.R.string.warp_intensity_zero)
+        }
+    }
+
+    private fun effectLabel(effect: WarpEffectId): String = when (effect) {
+        WarpEffectId.FACE_WIDTH -> getString(com.callmelive.R.string.warp_effect_face_width)
+        WarpEffectId.NONE -> getString(com.callmelive.R.string.warp_effect_none)
     }
 
     private fun toggleCamera() {
@@ -146,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         binding.permissionOverlay.visibility = View.GONE
         binding.startStopButton.isEnabled = true
         binding.switchCameraButton.isEnabled = true
+        binding.warpPanel.visibility = View.VISIBLE
         updatePerceptionStatus()
     }
 
@@ -163,6 +220,7 @@ class MainActivity : AppCompatActivity() {
         binding.permissionOverlay.visibility = View.VISIBLE
         binding.startStopButton.isEnabled = false
         binding.switchCameraButton.isEnabled = false
+        binding.warpPanel.visibility = View.GONE
         binding.permissionBody.text = if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
             getString(com.callmelive.R.string.permission_rationale_body)
         } else {
@@ -171,6 +229,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "MainActivity"
         private const val DIAGNOSTICS_INTERVAL_MS = 500L
     }
 }

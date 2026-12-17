@@ -195,6 +195,7 @@ class CameraEngine(
                     height = image.height,
                     format = CameraFrame.FORMAT_YUV_420_888,
                     pixels = pixelFrame,
+                    lensFacing = lensFacing,
                 )
                 pipeline.onFrame(frame)
             } finally {
