@@ -1,2 +1,33 @@
 # CallMeLive
-AI face-swap video call engine
+
+AI face-transformation video app for mobile. Android first. All face processing
+runs on-device — the app declares no INTERNET permission, so frames can never
+leave the phone.
+
+## Status
+
+| Build | Scope | State |
+|---|---|---|
+| 001 | Camera preview foundation (CameraX, permissions, diagnostics) | Done |
+| 001.1 | Foundation stabilization (CI, tests, lifecycle review) | Done |
+| 002 | On-device face perception (detection, 468-pt landmarks, alignment, tracking) | Implemented — device validation pending |
+| 003 | On-device AI face transformation | Not started |
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — module map, data flow, frame-buffer strategy
+- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — build scope and coordinate-system contract
+- [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — automated tests + physical device matrix
+- [docs/REPOSITORY_ASSESSMENT.md](docs/REPOSITORY_ASSESSMENT.md) — findings from the latest repo state
+- [docs/MODEL_LICENSE_REGISTER.md](docs/MODEL_LICENSE_REGISTER.md) — models & runtime, licenses, provenance
+- [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md) — what is measured and what is not
+- [docs/PRIVACY_AND_SAFETY.md](docs/PRIVACY_AND_SAFETY.md) — enforced privacy guarantees
+- [docs/DECISIONS/](docs/DECISIONS/) — architectural decision records
+
+## Build
+
+```
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
+CI runs these on every push (GitHub Actions, `Android CI`).

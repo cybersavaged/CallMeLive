@@ -1,0 +1,78 @@
+package com.callmelive.diagnostics
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import com.callmelive.performance.PerformanceMonitor
+import com.callmelive.performance.PerformanceSnapshot
+import java.util.Locale
+
+data class MemoryInfo(
+    val totalMb: Long,
+    val availableMb: Long,
+    val lowMemory: Boolean,
+)
+
+data class DiagnosticsSnapshot(
+    val deviceModel: String,
+    val androidVersion: String,
+    val memory: MemoryInfo,
+    val performance: PerformanceSnapshot,
+) {
+    fun format(): String = buildString {
+        append("Device    : ").appendLine(deviceModel)
+        append("OS        : ").appendLine(androidVersion)
+        append("Memory MB : ").append(memory.availableMb).append(" free / ").append(memory.totalMb).appendLine(" total")
+        append("Camera FPS: ").appendLine(String.format(Locale.US, "%.1f", performance.cameraFps))
+        append("Frames    : ").append(performance.framesDelivered)
+            .append(" delivered, ").append(performance.framesDropped).appendLine(" dropped")
+        append("Proc ms   : avg ").append(String.format(Locale.US, "%.1f", performance.averageProcessingMs))
+            .append(", max ").appendLine(String.format(Locale.US, "%.1f", performance.maxProcessingMs))
+        append("Init ms   : ").appendLine(if (performance.cameraInitMs >= 0) performance.cameraInitMs.toString() else "n/a")
+        val p = performance.perception
+        append("Perceive  : ").appendLine(p.status)
+        append("Detec ms  : med ").append(String.format(Locale.US, "%.1f", p.detectionMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.detectionP95Ms))
+        append("Mesh ms   : med ").append(String.format(Locale.US, "%.1f", p.landmarkMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.landmarkP95Ms))
+        append("Total ms  : med ").append(String.format(Locale.US, "%.1f", p.perceptionTotalMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.perceptionTotalP95Ms))
+        append("Face      : ").append(String.format(Locale.US, "%.2f", p.confidence))
+            .append(" conf, ").append(p.faceLosses).append(" losses, ")
+            .append(p.faceRecoveries).appendLine(" recoveries")
+    }
+}
+
+class DiagnosticsCollector(
+    context: Context,
+    private val performanceMonitor: PerformanceMonitor,
+) {
+    private val appContext = context.applicationContext
+
+    fun deviceModel(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+    fun androidVersion(): String =
+        "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+
+    fun memoryInfo(): MemoryInfo {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memInfo)
+        return MemoryInfo(
+            totalMb = memInfo.totalMem / BYTES_PER_MB,
+            availableMb = memInfo.availMem / BYTES_PER_MB,
+            lowMemory = memInfo.lowMemory,
+        )
+    }
+
+    fun snapshot(): DiagnosticsSnapshot = DiagnosticsSnapshot(
+        deviceModel = deviceModel(),
+        androidVersion = androidVersion(),
+        memory = memoryInfo(),
+        performance = performanceMonitor.snapshot(),
+    )
+
+    companion object {
+        private const val BYTES_PER_MB = 1024L * 1024L
+    }
+}

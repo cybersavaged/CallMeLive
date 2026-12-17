@@ -1,0 +1,155 @@
+package com.callmelive.performance
+
+data class PerceptionSnapshot(
+    val status: String,
+    val detectionMedianMs: Double,
+    val detectionP95Ms: Double,
+    val landmarkMedianMs: Double,
+    val landmarkP95Ms: Double,
+    val trackingMedianMs: Double,
+    val trackingP95Ms: Double,
+    val perceptionTotalMedianMs: Double,
+    val perceptionTotalP95Ms: Double,
+    val confidence: Float,
+    val faceLosses: Long,
+    val faceRecoveries: Long,
+)
+
+data class PerformanceSnapshot(
+    val cameraFps: Double,
+    val framesDelivered: Long,
+    val framesDropped: Long,
+    val averageProcessingMs: Double,
+    val maxProcessingMs: Double,
+    val cameraInitMs: Long,
+    val perception: PerceptionSnapshot,
+)
+
+class PerformanceMonitor(
+    private val clock: () -> Long = System::nanoTime,
+    private val fpsWindowNanos: Long = FpsMeter.DEFAULT_WINDOW_NANOS,
+) {
+    private val lock = Any()
+    private val fpsMeter = FpsMeter(fpsWindowNanos, clock)
+    private var processingTotalNanos = 0L
+    private var processingMaxNanos = 0L
+    private var processingSamples = 0L
+    private var framesDelivered = 0L
+    private var framesDropped = 0L
+    private var cameraInitMs = -1L
+
+    private val detectionLatency = LatencyHistogram()
+    private val landmarkLatency = LatencyHistogram()
+    private val trackingLatency = LatencyHistogram()
+    private val perceptionTotalLatency = LatencyHistogram()
+    private var perceptionStatus = "idle"
+    private var perceptionConfidence = 0f
+    private var faceLosses = 0L
+    private var faceRecoveries = 0L
+
+    fun onFrameDelivered(frameTimestampNanos: Long) {
+        synchronized(lock) {
+            framesDelivered++
+            fpsMeter.onFrame(frameTimestampNanos)
+        }
+    }
+
+    fun onFrameProcessed(durationNanos: Long) {
+        synchronized(lock) {
+            processingTotalNanos += durationNanos
+            processingSamples++
+            if (durationNanos > processingMaxNanos) {
+                processingMaxNanos = durationNanos
+            }
+        }
+    }
+
+    fun onFrameDropped() {
+        synchronized(lock) {
+            framesDropped++
+        }
+    }
+
+    fun onCameraInitialized(durationMs: Long) {
+        synchronized(lock) {
+            cameraInitMs = durationMs
+        }
+    }
+
+    fun clockNanos(): Long = clock()
+
+    fun onPerceptionStage(stage: String, durationNanos: Long) {
+        synchronized(lock) {
+            when (stage) {
+                STAGE_DETECTION -> detectionLatency.add(durationNanos)
+                STAGE_LANDMARKS -> landmarkLatency.add(durationNanos)
+                STAGE_TRACKING -> trackingLatency.add(durationNanos)
+            }
+        }
+    }
+
+    fun onPerceptionTotal(durationNanos: Long) {
+        synchronized(lock) {
+            perceptionTotalLatency.add(durationNanos)
+        }
+    }
+
+    fun onPerceptionStatus(status: String) {
+        synchronized(lock) {
+            perceptionStatus = status
+        }
+    }
+
+    fun onPerceptionConfidence(confidence: Float) {
+        synchronized(lock) {
+            perceptionConfidence = confidence
+        }
+    }
+
+    fun onFaceLost() {
+        synchronized(lock) {
+            faceLosses++
+        }
+    }
+
+    fun onFaceRecovered() {
+        synchronized(lock) {
+            faceRecoveries++
+        }
+    }
+
+    fun snapshot(): PerformanceSnapshot = synchronized(lock) {
+        PerformanceSnapshot(
+            cameraFps = fpsMeter.fps(),
+            framesDelivered = framesDelivered,
+            framesDropped = framesDropped,
+            averageProcessingMs = if (processingSamples == 0L) {
+                0.0
+            } else {
+                processingTotalNanos / processingSamples / 1_000_000.0
+            },
+            maxProcessingMs = processingMaxNanos / 1_000_000.0,
+            cameraInitMs = cameraInitMs,
+            perception = PerceptionSnapshot(
+                status = perceptionStatus,
+                detectionMedianMs = detectionLatency.medianMs(),
+                detectionP95Ms = detectionLatency.p95Ms(),
+                landmarkMedianMs = landmarkLatency.medianMs(),
+                landmarkP95Ms = landmarkLatency.p95Ms(),
+                trackingMedianMs = trackingLatency.medianMs(),
+                trackingP95Ms = trackingLatency.p95Ms(),
+                perceptionTotalMedianMs = perceptionTotalLatency.medianMs(),
+                perceptionTotalP95Ms = perceptionTotalLatency.p95Ms(),
+                confidence = perceptionConfidence,
+                faceLosses = faceLosses,
+                faceRecoveries = faceRecoveries,
+            ),
+        )
+    }
+
+    companion object {
+        const val STAGE_DETECTION = "detection"
+        const val STAGE_LANDMARKS = "landmarks"
+        const val STAGE_TRACKING = "tracking"
+    }
+}
