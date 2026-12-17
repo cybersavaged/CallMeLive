@@ -173,6 +173,14 @@
             android:layout_weight="1"
             android:enabled="false"
             android:text="@string/switch_camera" />
+
+        <Button
+            android:id="@+id/saveReportButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/save_report" />
     </LinearLayout>
 
     <LinearLayout

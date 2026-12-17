@@ -8,12 +8,14 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.widget.SeekBar
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.callmelive.CallMeLiveApplication
 import com.callmelive.camera.CameraEngine
 import com.callmelive.camera.CameraEngineState
+import com.callmelive.diagnostics.DeviceValidationReport
 import com.callmelive.diagnostics.DiagnosticsCollector
 import com.callmelive.databinding.ActivityMainBinding
 import com.callmelive.rendering.GpuWarpRenderer
@@ -60,6 +62,7 @@ class MainActivity : AppCompatActivity() {
             cameraEngine.switchCamera(binding.previewView)
         }
         binding.grantButton.setOnClickListener { requestCameraPermission() }
+        binding.saveReportButton.setOnClickListener { saveValidationReport() }
         setupWarpControls()
 
         if (hasCameraPermission()) {
@@ -160,6 +163,28 @@ class MainActivity : AppCompatActivity() {
         } else {
             cameraEngine.start(binding.previewView)
         }
+    }
+
+    /**
+     * Exports the device-validation report (BUILD 003.1) to the app-private
+     * external files directory, retrievable with `adb pull`. The snapshot is
+     * taken on the UI thread for consistency; the file write runs on a worker
+     * thread. The report holds performance counters and device identifiers
+     * only — never frames, landmarks or coordinates.
+     */
+    private fun saveValidationReport() {
+        val json = diagnosticsCollector.validationReportJson(System.currentTimeMillis())
+        Thread {
+            val file = DeviceValidationReport.save(applicationContext, json, System.currentTimeMillis())
+            mainHandler.post {
+                val message = if (file != null) {
+                    getString(com.callmelive.R.string.report_saved, file.name)
+                } else {
+                    getString(com.callmelive.R.string.report_save_failed)
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }.start()
     }
 
     private fun onCameraStateChanged(state: CameraEngineState) {

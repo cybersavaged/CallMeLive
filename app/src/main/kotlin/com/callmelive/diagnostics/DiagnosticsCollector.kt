@@ -77,6 +77,17 @@ class DiagnosticsCollector(
         performance = performanceMonitor.snapshot(),
     )
 
+    /**
+     * Captures a complete device-validation report (BUILD 003.1): static device
+     * facts plus the current performance snapshot, as JSON for the physical
+     * test matrix (docs/DEVICE_VALIDATION_REPORT.md).
+     */
+    fun validationReportJson(nowUtcMillis: Long): String = DeviceValidationReport.capture(
+        facts = DeviceFactsCollector(appContext).facts(),
+        snapshot = snapshot(),
+        nowUtcMillis = nowUtcMillis,
+    )
+
     companion object {
         private const val BYTES_PER_MB = 1024L * 1024L
     }
