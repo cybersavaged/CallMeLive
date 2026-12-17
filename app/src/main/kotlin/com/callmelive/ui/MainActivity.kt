@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacksAndMessages(null)
+        cameraEngine.release()
         cameraEngine.setStateListener(null)
     }
 
@@ -145,6 +146,17 @@ class MainActivity : AppCompatActivity() {
         binding.permissionOverlay.visibility = View.GONE
         binding.startStopButton.isEnabled = true
         binding.switchCameraButton.isEnabled = true
+        updatePerceptionStatus()
+    }
+
+    private fun updatePerceptionStatus() {
+        val app = application as CallMeLiveApplication
+        val status = if (app.facePerceiver is com.callmelive.perception.OnDeviceFacePerceiver) {
+            getString(com.callmelive.R.string.perception_active)
+        } else {
+            getString(com.callmelive.R.string.perception_unavailable)
+        }
+        binding.aiStatusText.text = status
     }
 
     private fun showPermissionUi() {

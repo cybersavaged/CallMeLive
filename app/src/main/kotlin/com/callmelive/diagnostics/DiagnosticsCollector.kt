@@ -29,6 +29,17 @@ data class DiagnosticsSnapshot(
         append("Proc ms   : avg ").append(String.format(Locale.US, "%.1f", performance.averageProcessingMs))
             .append(", max ").appendLine(String.format(Locale.US, "%.1f", performance.maxProcessingMs))
         append("Init ms   : ").appendLine(if (performance.cameraInitMs >= 0) performance.cameraInitMs.toString() else "n/a")
+        val p = performance.perception
+        append("Perceive  : ").appendLine(p.status)
+        append("Detec ms  : med ").append(String.format(Locale.US, "%.1f", p.detectionMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.detectionP95Ms))
+        append("Mesh ms   : med ").append(String.format(Locale.US, "%.1f", p.landmarkMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.landmarkP95Ms))
+        append("Total ms  : med ").append(String.format(Locale.US, "%.1f", p.perceptionTotalMedianMs))
+            .append(", p95 ").appendLine(String.format(Locale.US, "%.1f", p.perceptionTotalP95Ms))
+        append("Face      : ").append(String.format(Locale.US, "%.2f", p.confidence))
+            .append(" conf, ").append(p.faceLosses).append(" losses, ")
+            .append(p.faceRecoveries).appendLine(" recoveries")
     }
 }
 
