@@ -110,7 +110,8 @@ class FaceTrackerStabilityTest {
             ),
         )!!
         assertEquals(0.95f, state.confidence, 1e-3f)
-        assertEquals(0.55f, (state.smoothedBoxXMin + state.smoothedBoxXMax) / 2f, 1e-3f)
+        // The 0.95-score face at (0.7, 0.7) must win acquisition.
+        assertEquals(0.7f, (state.smoothedBoxXMin + state.smoothedBoxXMax) / 2f, 1e-3f)
     }
 
     @Test

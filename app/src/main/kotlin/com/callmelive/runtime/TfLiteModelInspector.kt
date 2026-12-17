@@ -78,6 +78,12 @@ object TfLiteModelInspector {
     /** Parses a TFLite flatbuffer and returns its structural description. */
     fun inspect(model: ByteArray): ModelInfo {
         val reader = Reader(model)
+        // TFLite files carry the "TFL3" (or earlier) identifier immediately
+        // after the root uoffset (bytes 4..7).
+        val magic = String(model, 4, 4, Charsets.US_ASCII)
+        if (magic != "TFL3" && magic != "TFL2" && magic != "TFL1") {
+            invalid("missing TFLite file identifier (found ${magic.map { c -> if (c.code in 32..126) c.toString() else "\\x" + c.code.toString(16) }})")
+        }
         val root = reader.uIntAt(0)
         val version = reader.longField(root, slot = 0) ?: invalid("missing schema version")
         if (version <= 0 || version > 4) {
@@ -129,8 +135,11 @@ object TfLiteModelInspector {
             } else {
                 emptyList()
             }
-            val typeId = reader.byteField(tensor, slot = 1)
-                ?: invalid("tensor $index missing element type")
+            // FlatBuffers omits scalar fields equal to the schema default:
+            // a tensor with an absent type field is FLOAT32 (enum value 0),
+            // and an absent buffer index is 0 (no constant data). Only a
+            // vector/table field absence is meaningful here.
+            val typeId = reader.byteField(tensor, slot = 1) ?: 0
             val bufferIndex = reader.longField(tensor, slot = 2)?.toInt() ?: 0
             val quantization = reader.tableField(tensor, slot = 4)
             val hasQuantization = quantization != null &&

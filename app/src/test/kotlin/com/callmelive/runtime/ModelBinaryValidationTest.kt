@@ -95,24 +95,35 @@ class ModelBinaryValidationTest {
 
         val outputs = graph.outputs.map { graph.tensors[it] }
         val shapes = outputs.map { it.shape }
-        // 468 landmarks * 3 coords = 1404, plus a scalar presence flag.
-        assertTrue("expected landmark tensor [1,1404], got $shapes", shapes.contains(listOf(1, 1404)))
-        assertTrue("expected presence tensor [1,1], got $shapes", shapes.contains(listOf(1, 1)))
+        // 468 landmarks × 3 coords = 1404, plus a scalar presence flag.
+        // The serialized tensors are 4-D ([1,1,1,1404] / [1,1,1,1]); the
+        // runtime code consumes flat element counts, so only the last
+        // dimension is load-bearing there.
+        assertTrue("expected landmark tensor [1,1,1,1404], got $shapes", shapes.contains(listOf(1, 1, 1, 1404)))
+        assertTrue("expected presence tensor [1,1,1,1], got $shapes", shapes.contains(listOf(1, 1, 1, 1)))
         assertTrue(outputs.all { it.elementType == TfLiteModelInspector.ElementType.FLOAT32 })
     }
 
     @Test
-    fun `both models are float models with no unexpected quantization`() {
+    fun `both models consume and produce unquantized float tensors with no quantization scales`() {
         for (path in listOf(BlazeFaceDetector.MODEL_ASSET_PATH, FaceMeshLandmarker.MODEL_ASSET_PATH)) {
             val info = TfLiteModelInspector.inspect(loadModel(path))
-            val quantized = info.primary.tensors.filter {
-                it.elementType != TfLiteModelInspector.ElementType.FLOAT32
-            }
-            assertTrue("$path unexpectedly contains non-float tensors: $quantized", quantized.isEmpty())
+            val graph = info.primary
+            // Everything the pipeline reads or writes must be plain float32.
+            val io = graph.inputs.map { graph.tensors[it] } + graph.outputs.map { graph.tensors[it] }
+            assertTrue(
+                "$path has non-float32 input/output tensors: $io",
+                io.all { it.elementType == TfLiteModelInspector.ElementType.FLOAT32 },
+            )
+            // No tensor may declare quantization scales (the decode math is
+            // calibrated for raw float outputs — docs/DECISIONS/0009).
             assertTrue(
                 "$path unexpectedly declares quantization scales",
-                info.primary.tensors.none { it.hasQuantization },
+                graph.tensors.none { it.hasQuantization },
             )
+            // Internal weight storage may legitimately use FLOAT16/INT32
+            // constants (verified against the actual binaries); only inputs
+            // and outputs are contracted above.
         }
     }
 

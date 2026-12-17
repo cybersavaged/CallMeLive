@@ -144,9 +144,12 @@ class FaceMeshLandmarker private constructor(
                     ModelContract.Expectation(
                         sha256 = MODEL_SHA256,
                         inputShape = EXPECTED_INPUT_SHAPE,
+                        // Actual serialized output shapes (verified by parsing
+                        // the vendored binary): [1,1,1,1404] landmarks and
+                        // [1,1,1,1] presence flag — 4-D, not [1,1404]/[1,1].
                         requiredOutputShapes = listOf(
-                            intArrayOf(1, 468 * 3),
-                            intArrayOf(1, 1),
+                            intArrayOf(1, 1, 1, 468 * 3),
+                            intArrayOf(1, 1, 1, 1),
                         ),
                     ),
                 )

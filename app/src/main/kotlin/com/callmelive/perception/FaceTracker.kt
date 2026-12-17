@@ -68,7 +68,11 @@ class FaceTracker(
      */
     fun update(detections: List<DetectedFace>): TrackState? {
         val detection = selectDetection(detections)
-        lastMatchedDetection = detection
+        // The last genuinely matched detection survives coasting frames (a
+        // null/empty update must not erase it); only reset() clears it.
+        if (detection != null) {
+            lastMatchedDetection = detection
+        }
         if (detection == null) {
             return onMissingDetection()
         }

@@ -87,7 +87,7 @@ deterministic synthetic landmark sets without Android hardware).
   `TfLiteModelInspector` dependency-free flatbuffer parser and asserts the
   pinned SHA-256 digests, TFLite schema version 3, exact input tensor contracts
   (`[1,128,128,3]` float32 detection / `[1,192,192,3]` float32 mesh), output
-  contracts (`[1,896,16]`+`[1,896,1]` / `[1,1404]`+`[1,1]`), unquantized
+  contracts (`[1,896,16]`+`[1,896,1]` / `[1,1,1,1404]`+`[1,1,1,1]`), float32 inputs/outputs
   (float32) storage, and corruption rejection (truncated/mutated bytes fail
   inspection). These are structural binary tests, not mock-based tests
 - `FaceTrackerStabilityTest` — 8 temporal-stability scenarios: rapid movement,
