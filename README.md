@@ -12,12 +12,15 @@ leave the phone.
 | 001.1 | Foundation stabilization (CI, tests, lifecycle review) | Done |
 | 002 | On-device face perception (detection, 468-pt landmarks, alignment, tracking) | Implemented — device validation pending |
 | 003 | Offline face warp & compositing (face-width effect, GPU preview, CPU reference) | Implemented — device validation pending |
+| 003.1 | Device validation & performance qualification framework (scenario catalog, JSON evidence export, compatibility matrix) | Framework done — physical-device execution pending |
 
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — module map, data flow, warp engine, frame-buffer strategy
 - [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — build scope and coordinate-system contract
 - [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — automated tests + physical device matrix
+- [docs/DEVICE_VALIDATION_REPORT.md](docs/DEVICE_VALIDATION_REPORT.md) — physical-device scenario catalog (DV/VQ), evidence rules, execution log
+- [docs/DEVICE_COMPATIBILITY_MATRIX.md](docs/DEVICE_COMPATIBILITY_MATRIX.md) — low/mid/high-tier device matrix (pending execution)
 - [docs/REPOSITORY_ASSESSMENT.md](docs/REPOSITORY_ASSESSMENT.md) — findings from the latest repo state
 - [docs/MODEL_LICENSE_REGISTER.md](docs/MODEL_LICENSE_REGISTER.md) — models & runtime, licenses, provenance
 - [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md) — what is measured and what is not

@@ -2,12 +2,13 @@
 
 ## Test layers
 
-| Layer | Tooling | What it covers | Status (BUILD 003) |
+| Layer | Tooling | What it covers | Status (BUILD 003.1) |
 |---|---|---|---|
 | JVM unit tests | JUnit 4 | FpsMeter math, PerformanceMonitor aggregation, latency percentiles, adaptive gate, pipeline ordering, frame metadata, SSD anchors, detection decoding + NMS, frame geometry/alignment, temporal tracking, YUV conversion, warp geometry, width warp, mask, CPU compositor, warp parameters/controller | Automated in CI |
-| Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states, mesh topology asset, viewport math + renderer lifecycle | Automated in CI |
+| Robolectric tests | Robolectric 4.14 (SDK 34) | Application init, perception fallback behavior, diagnostics collection, privacy guard (no INTERNET permission), MainActivity permission states, mesh topology asset, viewport math + renderer lifecycle, device-validation report format | Automated in CI |
 | Lint | Android Gradle Plugin lint | Android correctness/security checks | Automated in CI |
-| Physical device | Manual + adb | Live preview, perception accuracy/latency, tracking stability, lifecycle, thermal/battery | **Not performed for BUILD 002 delivery** (no device attached to CI or the build environment) |
+| Emulator smoke (optional) | adb + emulator | App launches, UI navigation; **no real camera HAL** — never counts as a device result | Not run |
+| Physical device | Manual procedure + in-app report export + adb (docs/DEVICE_VALIDATION_REPORT.md) | Live preview, perception accuracy/latency, tracking stability, warp quality, lifecycle, thermal/battery | **Framework defined; execution pending** |
 
 ## Automated tests in the repo
 
@@ -27,6 +28,14 @@
 - `CallMeLiveApplicationTest` — app singletons initialize correctly (Robolectric)
 - `OnDeviceFacePerceiverFallbackTest` — perceiver degrades gracefully when the native runtime is unavailable; metadata-only frames produce no results (Robolectric)
 - `MainActivityTest` — permission-denied shows overlay + disabled controls; permission-granted enables controls, hides overlay (Robolectric)
+
+### Build 003.1 device-qualification suites
+
+- `DeviceValidationReportTest` — the `callmelive-device-report/1` JSON report:
+  schema/section structure, counter values carried through from
+  `PerformanceMonitor` verbatim, string escaping (quotes/backslashes/control
+  characters), US-locale finite numbers, app-private `validation/` save path,
+  emulator-flag detection on the Robolectric environment (Robolectric)
 
 ### Build 003 transformation suites
 
@@ -110,38 +119,46 @@ is not fully simulatable under Robolectric. Mitigations:
 
 ## On-device test matrix (to be executed on hardware)
 
-1. Install debug APK — cold start, no crash; perception status shows `active` (or `unavailable` if assets missing)
-2. Grant permission → start camera → live preview; diagnostics show non-zero FPS and detection latencies
-3. Show a face → confidence line appears; losses/recoveries count small movements/occlusions
-4. Occlude the face for ~1–3 s → tracker coasts, then reports loss; uncover → recovery event
-5. Rotate head ±30°, move across frame → landmarks follow smoothly (no jumps)
-6. Switch cameras 10×; start/stop 10× → no crash, no leaks (adb shell dumpsys meminfo stable)
-7. Background/foreground → camera released and resumed; indicator correct
-8. Record 5-min session: note median/p95 detection & total latency, sustained FPS, battery drain, thermal state
-9. Airplane mode ON → everything still works (offline verification)
-10. Logcat audit: no frame data, bitmaps, landmarks, or coordinates logged
+The authoritative scenario catalog lives in
+**[docs/DEVICE_VALIDATION_REPORT.md](DEVICE_VALIDATION_REPORT.md)** (DV-01…
+DV-16 functional scenarios + VQ-01…VQ-07 visual-quality scenarios), executed
+with the Build 003.1 evidence tooling (`Save report` JSON export, see
+docs/DECISIONS/0012). Summary of coverage:
 
-### Build 003 device additions (pending)
+1. Install, first launch, permission grant/deny (DV-01, DV-02)
+2. Front/rear camera preview with FPS + frame-drop recording (DV-03, DV-04)
+3. Face detection/tracking across motion, angles, distances (DV-05)
+4. Face Width Warp intensity sweep 0–100% with per-checkpoint captures (DV-06)
+5. Expressions, head angles, face loss/reacquisition (DV-07, DV-08)
+6. Orientation, mirroring/rotation correctness (DV-09, DV-10)
+7. GL renderer init, context churn, background/foreground, camera switching,
+   repeated start/stop (DV-11, DV-12, DV-13)
+8. 5-minute sustained session: FPS stability, battery, thermal (DV-14)
+9. Airplane-mode offline verification (DV-15)
+10. Logcat privacy audit (DV-16)
 
-11. Enable face-width warp → warped preview visible over the camera image;
-    background/shoulders/hairline outside the mask unchanged
-12. Intensity sweep 0 → 50 → 100% → visibly proportional widening; 0% shows the
-    original preview (GL overlay hidden, no warp work in diagnostics)
-13. Reset + disable → immediate return to the original preview
-14. Turn head / rotate phone (all 4 orientations) → mask follows the face; no
-    tearing, no rectangular cutouts, no seam at the feather ring
-15. Occlude the face → preview returns to the original image; recovery restores
-    the warp without jumps (temporal smoothing reset)
-16. Warp stage medians (geometry/mask/composite/copy) recorded from the
-    diagnostics overlay — 10 ms warp+composite target checked on hardware
-17. GL context churn: rotate/lock screen 10× → no GL errors, no leaks
+### Measurement procedures per metric
 
-### Latency measurement procedure
+| Metric | Instrument | Procedure |
+|---|---|---|
+| Actual preview FPS | In-app `FpsMeter` (2 s window) in diagnostics/report | Read from report JSON after ≥ 2 min steady scene; cross-check with `adb shell dumpsys gfxinfo com.callmelive.debug framestats` |
+| Frame drops | `PerformanceMonitor.framesDropped` (gated frames counted) | Report JSON; dropped/delivered ratio per session |
+| Face perception latency (detection/mesh/tracking/total) | `PerformanceMonitor` histograms, median + p95 over last 120 frames | Report JSON; session ≥ 2 min with a face present |
+| Warp geometry / mask / compositing / copy latency | `PerformanceMonitor.onWarpStage` histograms (median + p95) | Report JSON with warp enabled at a fixed intensity |
+| GL rendering latency | Not timed in-app by design | `adb shell dumpsys gfxinfo com.callmelive.debug` (janky frames, percentiles) during a warped session |
+| End-to-end frame latency | Derived: camera capture → display; no single in-app counter | Approximate as perception total + warp stages + one display period; treat as an estimate until a hardware-level measurement (e.g. camera-to-display timestamp diff) is added |
+| Memory | `ActivityManager.MemoryInfo` (report) + `adb shell dumpsys meminfo com.callmelive.debug` | Report JSON plus before/after meminfo for leak scenarios (DV-11–DV-13) |
+| Battery | `adb shell dumpsys battery`, `dumpsys batterystats --reset` + `--charged` | DV-14: level at 0/1/3/5-minute marks; batterystats diff for the session |
+| Thermal | `adb shell dumpsys thermalservice` (API 29+) | DV-14: thermal status + FPS at the same marks to expose throttling |
+| p50 / p95 | `LatencyHistogram` (120-sample ring, sorted-copy percentiles) | All report-JSON latency fields; long-run overlays additionally checked against gfxinfo percentiles |
 
-Use the diagnostics overlay (median/p95 are computed in-app over the last 120
-frames) plus `adb shell dumpsys gfxinfo` for render stats. Record: device model,
-Android version, build type, screen brightness fixed at 50%, 5-minute session,
-front camera 640×480-class analysis stream.
+### Latency measurement session conditions
+
+Device model, Android version, build type, screen brightness fixed at 50%,
+≥ 2-minute session (5 minutes for DV-14), front camera 640×480-class analysis
+stream, static well-lit scene unless the scenario says otherwise. One report
+JSON per checkpoint; conditions recorded in the execution log of
+docs/DEVICE_VALIDATION_REPORT.md.
 
 ### Acceptance gates (initial)
 
@@ -151,6 +168,8 @@ front camera 640×480-class analysis stream.
 
 ## Reporting rules
 
-No physical-device result may be reported as passing unless actually executed and
-recorded. See docs/REPOSITORY_ASSESSMENT.md and docs/PERFORMANCE_REPORT.md for what was
-and was not verified.
+No physical-device result may be reported as passing unless actually executed
+and recorded with its evidence (report JSON, screencap, or adb output) in
+docs/DEVICE_VALIDATION_REPORT.md. Emulator runs are recorded only as emulator
+observations, never as device results. See docs/REPOSITORY_ASSESSMENT.md and
+docs/PERFORMANCE_REPORT.md for what was and was not verified.

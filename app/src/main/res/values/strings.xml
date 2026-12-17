@@ -24,4 +24,7 @@
     <string name="warp_intensity_zero">0%</string>
     <string name="warp_intensity_format">%1$d%%</string>
     <string name="warp_reset">Reset</string>
+    <string name="save_report">Save report</string>
+    <string name="report_saved">Validation report saved: %1$s</string>
+    <string name="report_save_failed">Could not save validation report</string>
 </resources>
