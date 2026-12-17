@@ -98,7 +98,7 @@ class LiteRtModelRunner(
 
     /** Element type name of input tensor 0, e.g. "FLOAT32" (contract checks). */
     val inputDtypeName: String
-        get() = interpreter.getInputTensor(0).dataType().name()
+        get() = interpreter.getInputTensor(0).dataType().name
 
     val outputCount: Int
         get() = interpreter.outputTensorCount
