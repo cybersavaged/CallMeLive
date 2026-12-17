@@ -13,6 +13,7 @@ leave the phone.
 | 002 | On-device face perception (detection, 468-pt landmarks, alignment, tracking) | Implemented — device validation pending |
 | 003 | Offline face warp & compositing (face-width effect, GPU preview, CPU reference) | Implemented — device validation pending |
 | 003.1 | Device validation & performance qualification framework (scenario catalog, JSON evidence export, compatibility matrix) | Framework done — physical-device execution pending |
+| 003.2 | Integration stabilization (Builds 001–003.1 merged to `main`, pipeline audit, renderer mesh-ownership fix) | Done — release candidate on `main`, device qualification pending |
 
 ## Documentation
 
@@ -25,7 +26,7 @@ leave the phone.
 - [docs/MODEL_LICENSE_REGISTER.md](docs/MODEL_LICENSE_REGISTER.md) — models & runtime, licenses, provenance
 - [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md) — what is measured and what is not
 - [docs/PRIVACY_AND_SAFETY.md](docs/PRIVACY_AND_SAFETY.md) — enforced privacy guarantees
-- [docs/DECISIONS/](docs/DECISIONS/) — architectural decision records
+- [docs/DECISIONS/](docs/DECISIONS/) — architectural decision records (incl. 0013: integration order & stabilization)
 
 ## Build
 

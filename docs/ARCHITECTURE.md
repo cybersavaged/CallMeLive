@@ -251,15 +251,52 @@ fixed at 3 entries (drops are counted). A deterministic CPU reference
 rasterizer (`FaceCompositor`) is kept as a separate, unit-tested correctness
 layer and can be selected as the compositing mode per run.
 
-### Frame ownership (Build 003 additions)
+### Frame ownership (Build 003 additions, corrected in 003.2)
 
 The `PixelFrame` dispatch-scoped validity contract is unchanged. The warp plan
 and all mesh arrays are created and consumed within one analyzer dispatch.
 `WarpRenderStage` **copies** pixels into a pooled, renderer-owned slot before
-submitting; the renderer keeps at most one `displayed` slot alive (recycled
+submitting. Build 003.2 fixed an integration defect found in the audit: the
+renderer's slot also retained a *reference* to the analyzer thread's reusable
+`MaskMesh` arrays, so the GL thread could draw geometry that the next frame's
+mask generation was already overwriting (one-frame-lagged warp geometry).
+Submissions now copy the mesh vertex arrays into slot-owned storage at
+submit time (`SlotMeshFill`; `SlotMeshFillTest`), matching the pixels rule.
+The triangle index list is immutable after construction and is shared by
+reference. The renderer keeps at most one `displayed` slot alive (recycled
 only when replaced) and never retains a `PixelFrame`. `WarpLifecycleTest`
 covers disabled, face-loss, invalid-pixel, slot-clearing, release, and
 mid-stream parameter-change paths.
+
+### Integration audit (Build 003.2)
+
+End-to-end audit of camera → `PixelFrame` → perception → tracking →
+transformation → compositing → GPU rendering → visible preview, performed on
+the integrated `main` (commit after PR #4):
+
+- **Backpressure**: `STRATEGY_KEEP_ONLY_LATEST` + `AdaptiveFrameGate` — correct;
+  gated frames counted as dropped.
+- **Frame ownership**: planes copied before `ImageProxy.close()`; bitmap and
+  arrays confined to the analyzer thread; `PixelFrame.invalidate()` in a
+  `finally`; all stages check `isUsable()`.
+- **Thread safety**: perception `latestResult`, warp `latestPlan`, compositor
+  output and renderer slot are all produced and consumed within one
+  synchronous analyzer dispatch (pipeline stages run in order on one thread);
+  the only cross-thread boundary is the renderer submission pool, which is
+  atomic and copy-based (see above).
+- **Face loss**: null plan → renderer deactivated → original preview; temporal
+  state reset on identity/loss; loss/recovery counters in diagnostics.
+- **Renderer lifecycle**: `RENDERMODE_WHEN_DIRTY`, context rebuild in
+  `onSurfaceCreated`, counted drop-on-full pool, release teardown, `@Volatile`
+  slot cleared on activity destroy.
+- **Privacy**: no pixel/landmark logging anywhere in the pipeline; the
+  validation report export carries counters and device identifiers only.
+- **Placeholder audit**: no placeholder stages in the shipped path; the CPU
+  reference compositor is an intentional, selectable correctness layer, and
+  diagnostics label the warp mode honestly.
+
+The one verified defect (mesh-array cross-thread reuse) was fixed in this
+build; everything else passed the audit unchanged.
 
 ## Adaptive FPS
 

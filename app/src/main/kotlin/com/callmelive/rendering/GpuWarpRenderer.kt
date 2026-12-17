@@ -18,9 +18,11 @@ import javax.microedition.khronos.opengles.GL10
  * Production OpenGL ES 2.0 warp renderer.
  *
  * Architecture (docs/ARCHITECTURE.md, "Rendering"):
- *  - The analyzer thread (WarpRenderStage) copies frame pixels into a pooled
- *    buffer and publishes it atomically; the GL thread consumes it in
- *    [onDrawFrame]. Triple buffering means the analyzer never blocks; when
+ *  - The analyzer thread (WarpRenderStage) copies frame pixels and mesh
+ *    geometry into a pooled slot and publishes it atomically; the GL thread
+ *    consumes it in [onDrawFrame] (the source MaskMesh arrays are reused by
+ *    the analyzer's next frame, so both are slot-owned copies).
+ *    Triple buffering means the analyzer never blocks; when
  *    the GL thread cannot keep up, submissions are DROPPED (counted), never
  *    queued without bound.
  *  - Drawing: background quad textured with the frame, then the warped mesh
@@ -49,7 +51,23 @@ class GpuWarpRenderer(
         var rotationDegrees = 0
         var mirrored = false
         var meshApplied = false
-        var mesh: MaskMesh? = null
+
+        /**
+         * Slot-owned copy of the submitted mesh vertex arrays. The source
+         * [MaskMesh] arrays are reused by the analyzer thread's next frame,
+         * so the mesh data must be owned by the slot like the pixels are.
+         * Allocated once per slot; refilled per submission.
+         */
+        var hasMesh = false
+        var meshVertexCount = 0
+        val meshPositionsX = FloatArray(MAX_MESH_VERTICES)
+        val meshPositionsY = FloatArray(MAX_MESH_VERTICES)
+        val meshTextureXs = FloatArray(MAX_MESH_VERTICES)
+        val meshTextureYs = FloatArray(MAX_MESH_VERTICES)
+        val meshAlphas = FloatArray(MAX_MESH_VERTICES)
+
+        /** Shared reference: triangle indices are immutable after construction. */
+        var triangleIndices = IntArray(0)
     }
 
     private val poolLock = Any()
@@ -112,8 +130,12 @@ class GpuWarpRenderer(
         slot.height = frameHeight
         slot.rotationDegrees = rotationDegrees
         slot.mirrored = mirrored
-        slot.mesh = mesh
         slot.meshApplied = meshApplied
+        if (mesh != null && !meshApplied) {
+            fillMesh(slot, mesh)
+        } else {
+            slot.hasMesh = false
+        }
         val previous = pending.getAndSet(slot)
         if (previous != null) {
             recycle(previous)
@@ -199,9 +221,8 @@ class GpuWarpRenderer(
             slot.width, slot.height, slot.rotationDegrees, slot.mirrored, surfaceWidth, surfaceHeight,
         )
         drawBackgroundQuad(transform)
-        val mesh = slot.mesh
-        if (mesh != null && !slot.meshApplied) {
-            drawWarpMesh(mesh, transform)
+        if (slot.hasMesh && !slot.meshApplied) {
+            drawWarpMesh(slot, transform)
         }
     }
 
@@ -227,25 +248,34 @@ class GpuWarpRenderer(
         GLES20.glDisableVertexAttribArray(uvHandle)
     }
 
-    private fun drawWarpMesh(mesh: MaskMesh, transform: WarpViewport.Transform) {
+    private fun fillMesh(slot: FrameSlot, mesh: MaskMesh) {
+        slot.meshVertexCount = SlotMeshFill.fill(
+            slot.meshPositionsX, slot.meshPositionsY,
+            slot.meshTextureXs, slot.meshTextureYs, slot.meshAlphas, mesh,
+        )
+        slot.triangleIndices = mesh.triangleIndices
+        slot.hasMesh = true
+    }
+
+    private fun drawWarpMesh(slot: FrameSlot, transform: WarpViewport.Transform) {
         GLES20.glUseProgram(meshProgram)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, frameTexture)
 
-        val vertexCount = mesh.vertexCount
+        val vertexCount = slot.meshVertexCount
         vertexBuffer.rewind()
         for (i in 0 until vertexCount) {
-            vertexBuffer.put(mesh.positionsX[i])
-            vertexBuffer.put(mesh.positionsY[i])
+            vertexBuffer.put(slot.meshPositionsX[i])
+            vertexBuffer.put(slot.meshPositionsY[i])
         }
         for (i in 0 until vertexCount) {
-            vertexBuffer.put(mesh.textureXs[i])
-            vertexBuffer.put(mesh.textureYs[i])
+            vertexBuffer.put(slot.meshTextureXs[i])
+            vertexBuffer.put(slot.meshTextureYs[i])
         }
         for (i in 0 until vertexCount) {
-            vertexBuffer.put(mesh.alphas[i])
+            vertexBuffer.put(slot.meshAlphas[i])
         }
         vertexBuffer.rewind()
 
@@ -268,7 +298,7 @@ class GpuWarpRenderer(
         )
         GLES20.glUniform1i(GLES20.glGetUniformLocation(meshProgram, "uTexture"), 0)
 
-        val triangles = mesh.triangleIndices
+        val triangles = slot.triangleIndices
         val indexCount = minOf(triangles.size, MAX_MESH_INDICES)
         indexBuffer.rewind()
         for (i in 0 until indexCount) {
@@ -441,5 +471,33 @@ class GpuWarpRenderer(
                 gl_FragColor = vec4(color.rgb, color.a * vAlpha);
             }
         """
+    }
+}
+
+/**
+ * Copies submitted [MaskMesh] vertex data into renderer-slot-owned arrays.
+ *
+ * The analyzer thread's mask generator reuses its arrays for the next frame,
+ * so the GL thread must never read them after the submission returns: every
+ * submission owns a copy (same ownership rule as the frame pixels).
+ */
+internal object SlotMeshFill {
+    const val MAX_VERTICES = GpuWarpRenderer.MAX_MESH_VERTICES
+
+    fun fill(
+        dstPositionsX: FloatArray,
+        dstPositionsY: FloatArray,
+        dstTextureXs: FloatArray,
+        dstTextureYs: FloatArray,
+        dstAlphas: FloatArray,
+        mesh: MaskMesh,
+    ): Int {
+        val count = mesh.vertexCount
+        System.arraycopy(mesh.positionsX, 0, dstPositionsX, 0, count)
+        System.arraycopy(mesh.positionsY, 0, dstPositionsY, 0, count)
+        System.arraycopy(mesh.textureXs, 0, dstTextureXs, 0, count)
+        System.arraycopy(mesh.textureYs, 0, dstTextureYs, 0, count)
+        System.arraycopy(mesh.alphas, 0, dstAlphas, 0, count)
+        return count
     }
 }

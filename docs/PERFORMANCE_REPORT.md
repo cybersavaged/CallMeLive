@@ -1,9 +1,22 @@
-# CallMeLive — Performance Report (Build 003.1)
+# CallMeLive — Performance Report (Build 003.2)
 
 ## Reporting rules
 
 No number in this document is invented. Every result cites where it was measured.
 Where measurement was impossible, that is stated explicitly.
+
+## Integration stabilization (Build 003.2)
+
+The Build 003.2 integration audit found and fixed one cross-thread defect in
+the renderer submission path: the GL thread could read the analyzer thread's
+reusable `MaskMesh` arrays after the next frame's mask generation had started
+overwriting them. Submissions now copy the mesh vertex arrays into
+slot-owned, pre-allocated storage (`SlotMeshFill`, docs/DECISIONS/0013). The
+copy is O(mesh) — five arrays × 504 floats ≈ 10 KB per active frame — and is
+**not** included in any reported warp-stage number (it happens on the
+renderer-submission path alongside the existing `warp_copy` timing). The
+on-device cost will be visible in the `warp_copy` median/p95 during device
+qualification; no number is claimed here.
 
 ## What has actually been measured (and where)
 
