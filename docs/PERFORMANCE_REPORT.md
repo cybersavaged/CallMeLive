@@ -73,6 +73,14 @@ now reports, per session:
 These are the instruments for the device test matrix; they are honest
 measurements, not simulated ones.
 
+Measurement caveats carried over from the Build 001 report (still true):
+
+- The FPS figure measures the analysis stream (camera timestamps as delivered
+  to `ImageAnalysis`), not display refresh — the two track each other closely
+  at steady state but can diverge during surface transitions.
+- System-level dropped frames inside CameraX are not observable via public
+  API; only pipeline-owned drops are counted.
+
 ## Performance architecture decisions relevant to the target
 
 - Analysis stream is bounded by `STRATEGY_KEEP_ONLY_LATEST`: the queue can hold
