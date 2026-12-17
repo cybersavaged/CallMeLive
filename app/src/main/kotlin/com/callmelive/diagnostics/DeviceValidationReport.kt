@@ -2,6 +2,8 @@ package com.callmelive.diagnostics
 
 import android.content.Context
 import android.os.Build
+import com.callmelive.performance.ThermalPolicy
+import com.callmelive.runtime.ModelRuntimeFacts
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,7 +84,12 @@ class DeviceFactsCollector(context: Context) {
  */
 object DeviceValidationReport {
 
-    fun toJson(facts: DeviceFacts, snapshot: DiagnosticsSnapshot, capturedAtUtc: String): String = buildString {
+    fun toJson(
+        facts: DeviceFacts,
+        snapshot: DiagnosticsSnapshot,
+        capturedAtUtc: String,
+        modelFacts: ModelRuntimeFacts? = null,
+    ): String = buildString {
         append("{\n")
         append("  \"schema\": ").append(quote(SCHEMA)).append(",\n")
         append("  \"capturedAtUtc\": ").append(quote(capturedAtUtc)).append(",\n")
@@ -99,6 +106,7 @@ object DeviceValidationReport {
         append("    \"densityDpi\": ").append(facts.densityDpi).append(",\n")
         append("    \"likelyEmulator\": ").append(facts.likelyEmulator).append("\n")
         append("  },\n")
+        append("  \"model\": ").append(modelBlock(modelFacts)).append(",\n")
         append("  \"memory\": {\n")
         append("    \"totalMb\": ").append(snapshot.memory.totalMb).append(",\n")
         append("    \"availableMb\": ").append(snapshot.memory.availableMb).append(",\n")
@@ -112,6 +120,11 @@ object DeviceValidationReport {
         append("    \"averageProcessingMs\": ").append(number(p.averageProcessingMs)).append(",\n")
         append("    \"maxProcessingMs\": ").append(number(p.maxProcessingMs)).append(",\n")
         append("    \"cameraInitMs\": ").append(p.cameraInitMs).append(",\n")
+        append("    \"pipelineMedianMs\": ").append(number(p.pipelineMedianMs)).append(",\n")
+        append("    \"pipelineP95Ms\": ").append(number(p.pipelineP95Ms)).append(",\n")
+        append("    \"thermalStatus\": ").append(p.thermalStatus).append(",\n")
+        append("    \"thermalStatusName\": ")
+            .append(quote(ThermalPolicy.statusName(p.thermalStatus))).append(",\n")
         append("    \"perception\": {\n")
         val perception = p.perception
         append("      \"status\": ").append(quote(perception.status)).append(",\n")
@@ -146,8 +159,46 @@ object DeviceValidationReport {
      * Captures the current session as a complete report: device facts plus the
      * live performance snapshot, timestamped in UTC.
      */
-    fun capture(facts: DeviceFacts, snapshot: DiagnosticsSnapshot, nowUtcMillis: Long): String =
-        toJson(facts, snapshot, utcTimestamp(nowUtcMillis))
+    fun capture(
+        facts: DeviceFacts,
+        snapshot: DiagnosticsSnapshot,
+        nowUtcMillis: Long,
+        modelFacts: ModelRuntimeFacts? = null,
+    ): String = toJson(facts, snapshot, utcTimestamp(nowUtcMillis), modelFacts)
+
+    /**
+     * The Build 004 evidence block: which vendored models passed their binary
+     * contract on this device and which acceleration the interpreters are
+     * actually using after fallback. `available: false` when the perception
+     * runtime never initialized (nothing honest to report beyond that).
+     */
+    private fun modelBlock(modelFacts: ModelRuntimeFacts?): String = buildString {
+        append("{\n")
+        if (modelFacts == null) {
+            append("    \"available\": false,\n")
+            append("    \"models\": []\n")
+            append("  }")
+            return@buildString
+        }
+        append("    \"available\": true,\n")
+        append("    \"requestedAcceleration\": ")
+            .append(quote(modelFacts.requestedAcceleration.name)).append(",\n")
+        append("    \"models\": [\n")
+        modelFacts.models.forEachIndexed { index, model ->
+            append("      {\n")
+            append("        \"name\": ").append(quote(model.name)).append(",\n")
+            append("        \"assetPath\": ").append(quote(model.assetPath)).append(",\n")
+            append("        \"sha256\": ").append(quote(model.sha256)).append(",\n")
+            append("        \"contractVerified\": ").append(model.contractVerified).append(",\n")
+            append("        \"effectiveAcceleration\": ")
+                .append(quote(model.effectiveAcceleration.name)).append("\n")
+            append("      }")
+            if (index != modelFacts.models.lastIndex) append(",")
+            append("\n")
+        }
+        append("    ]\n")
+        append("  }")
+    }
 
     /** Escapes a string for inclusion as a JSON string value. */
     fun escape(value: String): String = buildString {
@@ -214,6 +265,6 @@ object DeviceValidationReport {
         return format.format(Date(epochMillis))
     }
 
-    const val SCHEMA = "callmelive-device-report/1"
+    const val SCHEMA = "callmelive-device-report/2"
     private const val DIR_NAME = "validation"
 }

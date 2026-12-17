@@ -1,9 +1,21 @@
-# CallMeLive — Device Validation Report (Build 003.1)
+# CallMeLive — Device Validation Report (Build 003.1, evidence schema 004)
 
 Status: **no physical-device scenario has been executed.** Every scenario below
 is **PENDING**. A scenario may only be moved out of PENDING when its evidence
 (JSON report, screen capture, or adb output) exists and is referenced in the
 *evidence* column. Design targets are never recorded as results.
+
+Build 004 extended the evidence format and added two verification axes to the
+scenarios, both still PENDING hardware:
+
+- **Model evidence (DV-01, DV-05)** — the report's `model` block must show
+  `available: true`, both models with `contractVerified: true` and their pinned
+  SHA-256 digests; any on-device contract failure is a fail condition for the
+  scenario.
+- **Acceleration + thermal evidence (DV-03, DV-05, DV-14)** — record
+  `model.models[*].effectiveAcceleration` (NNAPI may fall back to CPU per
+  device) and `thermalStatus`/`thermalStatusName`; correlate thermal status
+  with FPS in DV-14 (docs/DECISIONS/0018).
 
 ## Evidence separation
 
@@ -14,10 +26,12 @@ is **PENDING**. A scenario may only be moved out of PENDING when its evidence
 | Physical-device tests | Manual procedure + in-app report export + adb | The only basis for pass/fail device claims | This file |
 
 The in-app validation report (`Save report` button, `schema:
-callmelive-device-report/1`) records device facts (model, Android/SDK,
-hardware, SOC, ABIs, display) and the full performance snapshot (FPS, frame
-drops, perception and warp-stage median/p95 latencies, memory, face
-loss/recovery counts) at capture time. Retrieve with:
+callmelive-device-report/2`) records device facts (model, Android/SDK,
+hardware, SOC, ABIs, display), the full performance snapshot (FPS, frame
+drops, perception and warp-stage median/p95 latencies, full-pipeline p50/p95,
+thermal status, memory, face loss/recovery counts), and the verified
+model-evidence block (per-model digest, contract status, requested vs
+effective acceleration) at capture time. Retrieve with:
 
 ```
 adb pull /sdcard/Android/data/com.callmelive.debug/files/validation/ ./evidence/<device>/

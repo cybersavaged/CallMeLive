@@ -31,9 +31,10 @@
 
 ### Build 003.1 device-qualification suites
 
-- `DeviceValidationReportTest` — the `callmelive-device-report/1` JSON report:
+- `DeviceValidationReportTest` — the `callmelive-device-report/2` JSON report:
   schema/section structure, counter values carried through from
-  `PerformanceMonitor` verbatim, string escaping (quotes/backslashes/control
+  `PerformanceMonitor` verbatim, model-evidence block, string escaping
+  (quotes/backslashes/control
   characters), US-locale finite numbers, app-private `validation/` save path,
   emulator-flag detection on the Robolectric environment (Robolectric)
 - `SlotMeshFillTest` — Build 003.2 mesh-ownership fix: submissions copy mask
@@ -79,11 +80,69 @@ deterministic synthetic landmark sets without Android hardware).
   released renderer ignores calls; no new permissions; mid-stream parameter
   changes (Robolectric)
 
+### Build 004 validation, acceleration, thermal and tracking suites
+
+- `ModelBinaryValidationTest` — **genuine model validation against the real
+  vendored binaries** (docs/DECISIONS/0017): reads both assets via the
+  `TfLiteModelInspector` dependency-free flatbuffer parser and asserts the
+  pinned SHA-256 digests, TFLite schema version 3, exact input tensor contracts
+  (`[1,128,128,3]` float32 detection / `[1,192,192,3]` float32 mesh), output
+  contracts (`[1,896,16]`+`[1,896,1]` / `[1,1,1,1404]`+`[1,1,1,1]`), float32 inputs/outputs
+  (float32) storage, and corruption rejection (truncated/mutated bytes fail
+  inspection). These are structural binary tests, not mock-based tests
+- `FaceTrackerStabilityTest` — 8 temporal-stability scenarios: rapid movement,
+  expression-driven box resize, occlusion → recovery, leave-frame → new
+  identity on re-entry, teleport rejection, brighter-rival starvation (a
+  second, higher-scoring face must not steal an actively tracked face),
+  primary acquisition by score, and `lastMatchedDetection` exposure
+- `ThermalPolicyTest` — skip-bias mapping for all thermal statuses + readable
+  status names
+- `ThermalGateIntegrationTest` — thermal status forces skips on an otherwise
+  fast pipeline; thermal bias never loosens load-driven skips (floor semantics,
+  docs/DECISIONS/0018)
+- `DeviceValidationReportTest` (extended) — schema v2: model-evidence block
+  (digests, contract flags, requested vs effective acceleration),
+  full-pipeline p50/p95, thermal status/name, unavailable-runtime block
+
 Run: `./gradlew :app:testDebugUnitTest`
 
 Robolectric android-all jars are resolved by Gradle and served from a local
 directory (`robolectric.dependency.dir`), so unit tests are hermetic — see
 `docs/DECISIONS/0006-ci-hermetic-robolectric.md`.
+
+### On-device numeric model validation (pending hardware)
+
+Genuine numeric inference tests (golden inputs → expected landmark/detection
+outputs with tolerances) **cannot run in CI**: the LiteRT interpreter requires
+the Android native library, and no physical device or emulator is attached to
+the build environment (docs/DECISIONS/0017). Deliberately **no golden outputs
+were invented**. The on-device procedure, to be executed as part of the device
+matrix:
+
+1. Install the debug build on the device; the runtime contract check
+   (`ModelContract`) verifies digest + tensor shapes at every perception
+   creation — failures degrade to UNAVAILABLE and are visible in the report's
+   model block.
+2. Run DV-05/DV-06 scenarios; export reports (`Save report`) and confirm the
+   `model.models[*].contractVerified: true` and `effectiveAcceleration` fields
+   reflect the real device state.
+3. Record per-model inference medians/p95 from the report's perception block
+   as the numeric execution-time evidence.
+4. If a golden fixture set is later produced from a licensed reference
+   implementation run on desktop LiteRT, wire it into a Robolectric-excluded,
+   device-only test task — never approximate it in CI.
+
+### Latest automated result (Build 004)
+
+[Android CI run 50122380728](https://github.com/cybersavaged/CallMeLive/actions/runs/50122380728)
+(head `0e4e0a4`, `vibe/build004-ondevice-validation-6a0ba8`): **157 tests, 0
+failures, 0 skipped across 32 suites**, plus successful
+`:app:assembleDebug`, `:app:assembleRelease`, and `:app:lintDebug`.
+Build 004 added 32 tests over the Build 003.2 baseline (125): 6 real-binary
+`ModelBinaryValidationTest`, 8 `FaceTrackerStabilityTest`, 4
+`ThermalPolicyTest`, 2 `ThermalGateIntegrationTest`, and 8 (from 4)
+`DeviceValidationReportTest` for the schema-v2 evidence block. Per-suite
+counts are in the run's `unit-test-results` artifact.
 
 ### Latest automated result (Build 002 reference)
 

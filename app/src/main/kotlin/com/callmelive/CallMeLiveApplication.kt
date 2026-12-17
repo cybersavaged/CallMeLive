@@ -121,7 +121,9 @@ class CallMeLiveApplication : Application() {
     }
 
     val diagnosticsCollector: DiagnosticsCollector by lazy {
-        DiagnosticsCollector(this, performanceMonitor)
+        DiagnosticsCollector(this, performanceMonitor, modelFactsProvider = {
+            (facePerceiver as? OnDeviceFacePerceiver)?.modelFacts
+        })
     }
 
     companion object {

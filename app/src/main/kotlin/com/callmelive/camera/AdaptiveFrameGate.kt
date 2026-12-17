@@ -1,6 +1,7 @@
 package com.callmelive.camera
 
 import com.callmelive.performance.PerformanceMonitor
+import com.callmelive.performance.ThermalPolicy
 
 /**
  * Drops analyzer frames when the pipeline cannot sustain the camera rate.
@@ -13,6 +14,10 @@ import com.callmelive.performance.PerformanceMonitor
  * Hysteresis: the skip level rises only when the budget is exceeded for a
  * sustained window and falls back only after comfortable headroom, so the
  * behavior is stable instead of oscillating frame to frame.
+ *
+ * Thermal bias (docs/DECISIONS/0018-thermal-adaptive-policy.md): the device
+ * thermal state can only *tighten* the effective skip level; it never loosens
+ * a load-driven decision.
  */
 class AdaptiveFrameGate(
     private val monitor: PerformanceMonitor,
@@ -23,20 +28,32 @@ class AdaptiveFrameGate(
     private var skipEvery = 0
     private var skipCounter = 0
 
+    @Volatile
+    private var thermalBias = 0
+
+    /** Called on thermal status changes (API 29+); other threads are fine. */
+    fun onThermalStatus(status: Int) {
+        thermalBias = ThermalPolicy.skipBias(status)
+        monitor.onThermalStatus(status)
+    }
+
+    private fun effectiveSkip(): Int = maxOf(skipEvery, thermalBias)
+
     /**
      * Returns true when the frame should be processed. Called once per
      * delivered camera frame from the analyzer thread.
      */
     fun shouldProcess(): Boolean {
         framesSinceEvaluation++
-        if (skipEvery > 0) {
+        val effective = effectiveSkip()
+        if (effective > 0) {
             skipCounter++
-            if (skipCounter > skipEvery) {
+            if (skipCounter > effective) {
                 skipCounter = 0
             }
         }
         if (framesSinceEvaluation < evaluationInterval) {
-            return skipEvery == 0 || skipCounter == 1
+            return effective == 0 || skipCounter == 1
         }
         framesSinceEvaluation = 0
         val averageMs = monitor.snapshot().averageProcessingMs
@@ -47,6 +64,7 @@ class AdaptiveFrameGate(
             else -> skipEvery
         }
         skipCounter = 0
-        return true
+        val afterEvaluation = effectiveSkip()
+        return afterEvaluation == 0 || skipCounter == 1
     }
 }

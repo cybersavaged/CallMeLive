@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import com.callmelive.runtime.AccelerationMode
 import com.callmelive.runtime.LiteRtModelRunner
+import com.callmelive.runtime.ModelContract
 import kotlin.math.exp
 
 /**
@@ -22,6 +24,19 @@ import kotlin.math.exp
 class FaceMeshLandmarker private constructor(
     private val runner: LiteRtModelRunner,
 ) : AutoCloseable {
+
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0016). */
+    val effectiveAcceleration: AccelerationMode
+        get() = runner.effectiveMode
+
+    /** Provenance digest of the vendored model this instance was created from. */
+    val modelSha256: String = MODEL_SHA256
+
+    /**
+     * True by construction: [create] refuses to return an instance whose model
+     * binary or tensor contract failed [ModelContract.violation].
+     */
+    val contractVerified: Boolean = true
 
     private val landmarkTensorIndex = landmarkTensorIndex(runner)
     private val flagTensorIndex = if (landmarkTensorIndex == 0) 1 else 0
@@ -92,8 +107,20 @@ class FaceMeshLandmarker private constructor(
     }
 
     companion object {
+        private const val TAG = "FaceMeshLandmarker"
+
         const val INPUT_SIZE = 192
         const val MODEL_ASSET_PATH = "models/face_landmark.tflite"
+
+        /**
+         * Provenance pin (docs/MODEL_LICENSE_REGISTER.md): vendored from
+         * google/mediapipe @ 139237092fedef164a17840aceb4e628244f8173.
+         */
+        const val MODEL_SHA256 = "bf9da5a4b78c47d3a92112269a36cb93332d9622f3f1de1eec1b77309284d02f"
+
+        /** Model input contract, verified on device at creation time. */
+        val EXPECTED_INPUT_SHAPE = intArrayOf(1, 192, 192, 3)
+
         const val PRESENCE_THRESHOLD = 0.5f
 
         private fun landmarkTensorIndex(runner: LiteRtModelRunner): Int {
@@ -103,10 +130,34 @@ class FaceMeshLandmarker private constructor(
             return 0
         }
 
-        fun create(context: Context, numThreads: Int = 4): FaceMeshLandmarker? {
+        fun create(
+            context: Context,
+            numThreads: Int = 4,
+            acceleration: AccelerationMode = AccelerationMode.CPU,
+        ): FaceMeshLandmarker? {
             val mapped = LiteRtModelRunner.loadMappedAsset(MODEL_ASSET_PATH, context) ?: return null
             return try {
-                val runner = LiteRtModelRunner(mapped, numThreads)
+                val runner = LiteRtModelRunner(mapped, numThreads, acceleration)
+                val violation = ModelContract.violation(
+                    mapped,
+                    runner,
+                    ModelContract.Expectation(
+                        sha256 = MODEL_SHA256,
+                        inputShape = EXPECTED_INPUT_SHAPE,
+                        // Actual serialized output shapes (verified by parsing
+                        // the vendored binary): [1,1,1,1404] landmarks and
+                        // [1,1,1,1] presence flag — 4-D, not [1,1404]/[1,1].
+                        requiredOutputShapes = listOf(
+                            intArrayOf(1, 1, 1, 468 * 3),
+                            intArrayOf(1, 1, 1, 1),
+                        ),
+                    ),
+                )
+                if (violation != null) {
+                    android.util.Log.w(TAG, "Landmark model contract violated: $violation")
+                    runner.close()
+                    return null
+                }
                 FaceMeshLandmarker(runner)
             } catch (t: Throwable) {
                 null
