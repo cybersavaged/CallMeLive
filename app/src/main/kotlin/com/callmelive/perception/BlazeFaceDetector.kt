@@ -27,6 +27,19 @@ class BlazeFaceDetector private constructor(
     private val anchors: List<SsdAnchors.Anchor>,
 ) : AutoCloseable {
 
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0013). */
+    val effectiveAcceleration: AccelerationMode
+        get() = runner.effectiveMode
+
+    /** Provenance digest of the vendored model this instance was created from. */
+    val modelSha256: String = MODEL_SHA256
+
+    /**
+     * True by construction: [create] refuses to return an instance whose model
+     * binary or tensor contract failed [ModelContract.violation].
+     */
+    val contractVerified: Boolean = true
+
     private val boxTensorIndex = boxTensorIndex(runner)
     private val scoreTensorIndex = if (boxTensorIndex == 0) 1 else 0
     private val inputBuffer = runner.allocateFloatBuffer(SsdAnchors.INPUT_SIZE * SsdAnchors.INPUT_SIZE * 3)

@@ -31,4 +31,16 @@ object ThermalPolicy {
         thermalStatus >= STATUS_SEVERE -> 1
         else -> 0
     }
+
+    /** Human-readable status for diagnostics reports; "unknown" for unset/-1. */
+    fun statusName(thermalStatus: Int): String = when (thermalStatus) {
+        STATUS_NONE -> "none"
+        STATUS_LIGHT -> "light"
+        STATUS_MODERATE -> "moderate"
+        STATUS_SEVERE -> "severe"
+        STATUS_CRITICAL -> "critical"
+        STATUS_EMERGENCY -> "emergency"
+        STATUS_SHUTDOWN -> "shutdown"
+        else -> "unknown"
+    }
 }

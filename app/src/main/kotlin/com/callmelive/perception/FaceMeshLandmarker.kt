@@ -25,6 +25,19 @@ class FaceMeshLandmarker private constructor(
     private val runner: LiteRtModelRunner,
 ) : AutoCloseable {
 
+    /** Acceleration genuinely in use after creation-time fallback (ADR 0013). */
+    val effectiveAcceleration: AccelerationMode
+        get() = runner.effectiveMode
+
+    /** Provenance digest of the vendored model this instance was created from. */
+    val modelSha256: String = MODEL_SHA256
+
+    /**
+     * True by construction: [create] refuses to return an instance whose model
+     * binary or tensor contract failed [ModelContract.violation].
+     */
+    val contractVerified: Boolean = true
+
     private val landmarkTensorIndex = landmarkTensorIndex(runner)
     private val flagTensorIndex = if (landmarkTensorIndex == 0) 1 else 0
     private val inputBuffer = runner.allocateFloatBuffer(INPUT_SIZE * INPUT_SIZE * 3)

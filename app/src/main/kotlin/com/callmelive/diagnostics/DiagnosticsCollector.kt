@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import com.callmelive.performance.PerformanceMonitor
 import com.callmelive.performance.PerformanceSnapshot
+import com.callmelive.runtime.ModelRuntimeFacts
 import java.util.Locale
 
 data class MemoryInfo(
@@ -51,6 +52,7 @@ data class DiagnosticsSnapshot(
 class DiagnosticsCollector(
     context: Context,
     private val performanceMonitor: PerformanceMonitor,
+    private val modelFactsProvider: (() -> ModelRuntimeFacts?)? = null,
 ) {
     private val appContext = context.applicationContext
 
@@ -78,14 +80,17 @@ class DiagnosticsCollector(
     )
 
     /**
-     * Captures a complete device-validation report (BUILD 003.1): static device
-     * facts plus the current performance snapshot, as JSON for the physical
-     * test matrix (docs/DEVICE_VALIDATION_REPORT.md).
+     * Captures a complete device-validation report (BUILD 003.1/004): static
+     * device facts, the current performance snapshot (now including full
+     * pipeline percentiles and thermal status), and the verified perception
+     * model/acceleration evidence block, as JSON for the physical test matrix
+     * (docs/DEVICE_VALIDATION_REPORT.md).
      */
     fun validationReportJson(nowUtcMillis: Long): String = DeviceValidationReport.capture(
         facts = DeviceFactsCollector(appContext).facts(),
         snapshot = snapshot(),
         nowUtcMillis = nowUtcMillis,
+        modelFacts = modelFactsProvider?.invoke(),
     )
 
     companion object {

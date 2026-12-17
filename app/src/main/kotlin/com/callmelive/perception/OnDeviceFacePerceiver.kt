@@ -5,6 +5,8 @@ import android.util.Log
 import com.callmelive.camera.CameraFrame
 import com.callmelive.performance.PerformanceMonitor
 import com.callmelive.runtime.AccelerationMode
+import com.callmelive.runtime.ModelRuntimeFact
+import com.callmelive.runtime.ModelRuntimeFacts
 
 /**
  * Production on-device perceiver: detection -> alignment -> landmarks ->
@@ -24,6 +26,7 @@ class OnDeviceFacePerceiver(
 ) : FacePerceiver {
 
     private val appContext = context.applicationContext
+    private val requestedAcceleration = acceleration
     private val detector: BlazeFaceDetector?
     private val landmarker: FaceMeshLandmarker?
     private val tracker = FaceTracker()
@@ -37,6 +40,37 @@ class OnDeviceFacePerceiver(
         get() = when {
             detector != null && landmarker != null -> PerceptionStatus.ACTIVE
             else -> PerceptionStatus.UNAVAILABLE
+        }
+
+    /**
+     * Build 004 evidence block for the device-validation report: verified
+     * model binaries and the acceleration genuinely in use. Null while the
+     * runtime is UNAVAILABLE (nothing was initialized, so there is nothing
+     * honest to report).
+     */
+    val modelFacts: ModelRuntimeFacts?
+        get() {
+            val d = detector ?: return null
+            val l = landmarker ?: return null
+            return ModelRuntimeFacts(
+                requestedAcceleration = requestedAcceleration,
+                models = listOf(
+                    ModelRuntimeFact(
+                        name = "face_detection_short_range",
+                        assetPath = BlazeFaceDetector.MODEL_ASSET_PATH,
+                        sha256 = d.modelSha256,
+                        contractVerified = d.contractVerified,
+                        effectiveAcceleration = d.effectiveAcceleration,
+                    ),
+                    ModelRuntimeFact(
+                        name = "face_landmark",
+                        assetPath = FaceMeshLandmarker.MODEL_ASSET_PATH,
+                        sha256 = l.modelSha256,
+                        contractVerified = l.contractVerified,
+                        effectiveAcceleration = l.effectiveAcceleration,
+                    ),
+                ),
+            )
         }
 
     init {
